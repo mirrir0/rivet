@@ -1,34 +1,36 @@
-import { Clerk } from "@clerk/clerk-js";
+import { createAuthClient } from "better-auth/react";
+import { organizationClient } from "better-auth/client/plugins";
 import { redirect } from "@tanstack/react-router";
 import { cloudEnv } from "./env";
 
-export const clerk =
+const createClient = () =>
+	createAuthClient({
+		baseURL: cloudEnv().VITE_APP_CLOUD_API_URL,
+		plugins: [organizationClient()],
+	});
+
+type AuthClient = ReturnType<typeof createClient>;
+
+export const authClient: AuthClient =
 	__APP_TYPE__ === "cloud"
-		? new Clerk(cloudEnv().VITE_APP_CLERK_PUBLISHABLE_KEY)
-		: (null as unknown as Clerk);
+		? createClient()
+		: (null as unknown as AuthClient);
 
 export const redirectToOrganization = async (
-	clerk: Clerk,
 	search: Record<string, string>,
 ) => {
-	if (clerk.user) {
-		if (clerk.organization) {
-			throw redirect({
-				to: "/orgs/$organization",
-				search: true,
-				params: {
-					organization: clerk.organization.id,
-				},
-			});
-		}
-		const { data: orgs } = await clerk.user.getOrganizationMemberships();
+	const session = await authClient.getSession();
+	if (session.data) {
+		const orgs = await authClient.organization.list();
 
-		if (orgs.length > 0) {
-			await clerk.setActive({ organization: orgs[0].organization.id });
+		if (orgs.data && orgs.data.length > 0) {
+			await authClient.organization.setActive({
+				organizationId: orgs.data[0].id,
+			});
 			throw redirect({
 				to: "/orgs/$organization",
 				search: true,
-				params: { organization: orgs[0].organization.id },
+				params: { organization: orgs.data[0].id },
 			});
 		}
 		throw redirect({
