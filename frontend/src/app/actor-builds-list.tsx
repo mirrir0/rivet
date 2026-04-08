@@ -2,10 +2,10 @@ import { faActorsBorderless, Icon, type IconProp } from "@rivet-gg/icons";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, Suspense, use } from "react";
-import { match } from "ts-pattern";
 import { Button, cn, Skeleton } from "@/components";
 import { useEngineCompatDataProvider } from "@/components/actors";
 import { VisibilitySensor } from "@/components/visibility-sensor";
+import { features } from "@/lib/features";
 import { RECORDS_PER_PAGE } from "./data-providers/default-data-provider";
 
 const emojiRegex =
@@ -102,15 +102,10 @@ export function ActorBuildsList() {
 							size="sm"
 							onClick={() => {
 								return navigate({
-									to: match(__APP_TYPE__)
-										.with("engine", () => "/ns/$namespace")
-										.with(
-											"cloud",
-											() =>
-												"/orgs/$organization/projects/$project/ns/$namespace",
-										)
-										.otherwise(() => "/"),
-
+									// eslint-disable-next-line @typescript-eslint/no-explicit-any
+									to: (features.multitenancy
+										? "/orgs/$organization/projects/$project/ns/$namespace"
+										: "/ns/$namespace") as any,
 									search: (old) => ({
 										...old,
 										actorId: undefined,
