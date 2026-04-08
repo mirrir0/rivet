@@ -4,7 +4,6 @@ import {
 	Outlet,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
-import { match } from "ts-pattern";
 import type {
 	CloudContext,
 	CloudNamespaceContext,
@@ -14,6 +13,7 @@ import type {
 	ProjectContext,
 } from "@/app/data-providers/cache";
 import { FullscreenLoading } from "@/components";
+import { features } from "@/lib/features";
 
 function RootRoute() {
 	return (
@@ -65,8 +65,6 @@ interface RootRouteContext {
 }
 
 export const Route = createRootRouteWithContext<RootRouteContext>()({
-	component: match(__APP_TYPE__)
-		.with("cloud", () => CloudRoute)
-		.otherwise(() => RootRoute),
+	component: features.auth && features.multitenancy ? CloudRoute : RootRoute,
 	pendingComponent: FullscreenLoading,
 });
