@@ -17,6 +17,7 @@
 	"devDependencies": {
 		"@bare-ts/tools": "0.15.0",
 		"@biomejs/biome": "^2.3",
+		"@napi-rs/cli": "^3.6.1",
 		"commander": "^12.1.0",
 		"lefthook": "^1.12.4",
 		"semver": "^7.7.3",
@@ -45,6 +46,7 @@
 	},
 	"pnpm": {
 		"overrides": {
+			"@rivetkit/sqlite": "file:../wa-sqlite",
 			"react": "19.1.0",
 			"react-dom": "19.1.0",
 			"@rivet-gg/cloud": "https://pkg.pr.new/rivet-dev/cloud/@rivet-gg/cloud@413534c",

@@ -58,6 +58,10 @@ members = [
   "engine/sdks/rust/test-envoy",
   "engine/sdks/rust/ups-protocol"
 ]
+exclude = [
+  "rivetkit-typescript/packages/sqlite-native",
+  "rivetkit-typescript/packages/rivetkit-native",
+]
 
   [workspace.package]
   version = "2.2.1"
@@ -144,6 +148,7 @@ members = [
   tracing-slog = "0.2"
   vergen-gitcl = "1.0.0"
   reqwest-eventsource = "0.6.0"
+
 
     [workspace.dependencies.vergen]
     version = "9.0.4"

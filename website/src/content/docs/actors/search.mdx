@@ -1,0 +1,286 @@
+---
+title: "Search"
+description: "Vector similarity search and full-text search built into Rivet Actors."
+skill: true
+---
+
+## What is Actor Search?
+
+Every Rivet Actor has [SQLite](/docs/actors/sqlite) with vector search ([sqlite-vector](https://github.com/sqliteai/sqlite-vector)) and full-text search ([FTS5](https://www.sqlite.org/fts5.html)) compiled in. The `c.search` API provides a unified interface for both:
+
+- **Vector similarity search**: store embeddings and find nearest neighbors by cosine, L2, dot product, or other distance metrics.
+- **Full-text search**: index text columns and query with FTS5 MATCH syntax including phrases, boolean operators, prefix matching, and BM25 ranking.
+- **Unified documents**: a single `upsert` call can store vector embeddings, text content, and metadata together.
+
+## Setup
+
+Configure `search()` in your actor definition alongside `db()`. Vector config is optional; omit it for FTS5-only search.
+
+<CodeGroup workspace>
+```ts index.ts
+import { actor, setup } from "rivetkit";
+import { db } from "rivetkit/db";
+import { search } from "rivetkit/search";
+
+export const knowledgeBase = actor({
+  db: db(),
+  search: search({
+    vector: { dimensions: 384, metric: "cosine" },
+    text: { columns: ["title", "content"] },
+  }),
+  actions: {
+    addDocument: async (c, doc: { id: string; title: string; content: string; embedding: number[] }) => {
+      await c.search.upsert([{
+        id: doc.id,
+        values: doc.embedding,
+        metadata: { source: "user" },
+        text: { title: doc.title, content: doc.content },
+      }]);
+    },
+    semanticSearch: async (c, queryEmbedding: number[]) => {
+      return await c.search.query(queryEmbedding, {
+        topK: 5,
+        returnMetadata: true,
+        returnText: true,
+      });
+    },
+    textSearch: async (c, query: string) => {
+      return await c.search.text(query, { limit: 10 });
+    },
+  },
+});
+
+export const registry = setup({ use: { knowledgeBase } });
+registry.start();
+```
+
+```ts client.ts @hide
+import { createClient } from "rivetkit/client";
+import type { registry } from "./index";
+
+const client = createClient<typeof registry>("http://localhost:6420");
+```
+</CodeGroup>
+
+## Configuration
+
+The `search()` factory accepts optional `vector` and `text` configuration:
+
+```ts @nocheck
+search({
+  // Optional: enable vector similarity search
+  vector: {
+    dimensions: 768,     // must match your embedding model output
+    metric: "cosine",    // "cosine" | "l2" | "dot" | "l1" | "hamming"
+  },
+  // Optional: enable full-text search
+  text: {
+    columns: ["title", "body"],  // columns to FTS5-index
+  },
+})
+```
+
+You can use either or both. Omit `vector` for FTS5-only, or omit `text` for vector-only.
+
+## Inserting documents
+
+Use `upsert` to insert or replace documents. Each document has a unique `id` and can carry any combination of `values` (vector), `text` (FTS5), and `metadata` (JSON).
+
+```ts @nocheck
+await c.search.upsert([
+  {
+    id: "doc-1",
+    values: [0.1, 0.2, ...],          // vector embedding
+    text: { title: "SQLite", content: "A lightweight database" },
+    metadata: { url: "/docs/sqlite", category: "database" },
+  },
+  {
+    id: "doc-2",
+    values: [0.3, 0.4, ...],
+    text: { title: "Redis", content: "An in-memory store" },
+    metadata: { url: "/docs/redis", category: "cache" },
+  },
+]);
+```
+
+Use `insert` instead of `upsert` if you want an error on duplicate IDs.
+
+## Vector similarity search
+
+Query with a vector embedding to find the nearest neighbors:
+
+```ts @nocheck
+const results = await c.search.query(queryEmbedding, {
+  topK: 10,
+  returnMetadata: true,   // include metadata in results
+  returnText: true,        // include FTS5 text columns in results
+});
+
+// results.matches: [{ id, score, metadata?, text? }, ...]
+for (const match of results.matches) {
+  console.log(match.id, match.score, match.metadata?.category);
+}
+```
+
+### Distance metrics
+
+| Metric | Score interpretation | Best for |
+|--------|---------------------|----------|
+| `cosine` | 1.0 = identical, 0.0 = orthogonal | Text embeddings, normalized vectors |
+| `l2` | 0.0 = identical, higher = farther | Image features, raw distances |
+| `dot` | Higher = more similar | Pre-normalized embeddings |
+| `l1` | 0.0 = identical, higher = farther | Sparse features |
+| `hamming` | 0 = identical, higher = farther | Binary hashes |
+
+## Full-text search
+
+Search indexed text columns using FTS5 MATCH syntax:
+
+```ts @nocheck
+const results = await c.search.text("database engine", {
+  limit: 10,
+  highlight: {
+    before: "<mark>",
+    after: "</mark>",
+  },
+});
+
+for (const match of results.matches) {
+  console.log(match.id, match.rank, match.text.title);
+  console.log(match.highlights?.content);  // "A lightweight <mark>database</mark> <mark>engine</mark>"
+}
+```
+
+### FTS5 query syntax
+
+| Pattern | Example | Description |
+|---------|---------|-------------|
+| Simple term | `database` | Match any document containing "database" |
+| Phrase | `"database engine"` | Match exact phrase |
+| Prefix | `data*` | Match terms starting with "data" |
+| AND | `sqlite AND database` | Both terms required |
+| OR | `sqlite OR postgres` | Either term |
+| NOT | `database NOT postgres` | Exclude term |
+| Column filter | `title:database` | Match only in specific column |
+
+## Deleting documents
+
+Remove documents by ID. This removes the vector, text, and metadata from all indexes:
+
+```ts @nocheck
+await c.search.deleteByIds(["doc-1", "doc-2"]);
+```
+
+## Retrieving by ID
+
+Fetch documents without searching:
+
+```ts @nocheck
+const docs = await c.search.getByIds(["doc-1", "doc-2"]);
+```
+
+## Example: RAG chatbot
+
+This example shows a complete retrieval-augmented generation (RAG) loop. Documents are indexed with their embeddings and text. When a user asks a question, the actor embeds the query, searches for relevant context, and generates an answer using an LLM.
+
+```ts @nocheck
+import { actor, setup } from "rivetkit";
+import { db } from "rivetkit/db";
+import { search } from "rivetkit/search";
+
+// Use any embedding + LLM provider. This example uses generic functions.
+async function embed(text: string): Promise<number[]> {
+  // Call your embedding API (OpenAI, Cohere, local model, etc.)
+  const resp = await fetch("https://api.openai.com/v1/embeddings", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+    },
+    body: JSON.stringify({ model: "text-embedding-3-small", input: text, dimensions: 1536 }),
+  });
+  const data = await resp.json();
+  return data.data[0].embedding;
+}
+
+async function chat(system: string, user: string): Promise<string> {
+  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: "gpt-5.3-codex",
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    }),
+  });
+  const data = await resp.json();
+  return data.choices[0].message.content;
+}
+
+export const ragBot = actor({
+  db: db(),
+  search: search({
+    vector: { dimensions: 1536, metric: "cosine" },
+    text: { columns: ["title", "content"] },
+  }),
+  actions: {
+    // Step 1: Index documents
+    ingest: async (c, docs: { id: string; title: string; content: string }[]) => {
+      for (const doc of docs) {
+        const embedding = await embed(`${doc.title}\n${doc.content}`);
+        await c.search.upsert([{
+          id: doc.id,
+          values: embedding,
+          text: { title: doc.title, content: doc.content },
+        }]);
+      }
+      return { indexed: docs.length };
+    },
+
+    // Step 2: Ask a question (embed → search → generate)
+    ask: async (c, question: string) => {
+      // Embed the question
+      const queryVec = await embed(question);
+
+      // Find relevant documents
+      const results = await c.search.query(queryVec, {
+        topK: 3,
+        returnText: true,
+      });
+
+      // Build context from matches
+      const context = results.matches
+        .map((m) => `## ${m.text?.title}\n${m.text?.content}`)
+        .join("\n\n");
+
+      // Generate answer with context
+      const answer = await chat(
+        `Answer the user's question using only the following context. If the context doesn't contain the answer, say so.\n\n${context}`,
+        question,
+      );
+
+      return {
+        answer,
+        sources: results.matches.map((m) => ({
+          id: m.id,
+          title: m.text?.title,
+          score: m.score,
+        })),
+      };
+    },
+  },
+});
+
+export const registry = setup({ use: { ragBot } });
+registry.start();
+```
+
+## Related
+
+- [SQLite](/docs/actors/sqlite) for raw SQL queries.
+- [SQLite + Drizzle](/docs/actors/sqlite-drizzle) for typed ORM queries.

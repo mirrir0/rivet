@@ -13,6 +13,7 @@ import { runActorConnTests } from "./tests/actor-conn";
 import { runActorConnHibernationTests } from "./tests/actor-conn-hibernation";
 import { runActorConnStateTests } from "./tests/actor-conn-state";
 import { runActorDbTests } from "./tests/actor-db";
+import { runActorDbVectorTests } from "./tests/actor-db-vector";
 import { runActorDbStressTests } from "./tests/actor-db-stress";
 import { runConnErrorSerializationTests } from "./tests/conn-error-serialization";
 import { runActorDestroyTests } from "./tests/actor-destroy";
@@ -138,6 +139,8 @@ export function runDriverTests(
 						runConnErrorSerializationTests(driverTestConfig);
 
 						runActorDbTests(driverTestConfig);
+
+						runActorDbVectorTests(driverTestConfig);
 
 						runActorDestroyTests(driverTestConfig);
 

@@ -175,6 +175,11 @@ export const sitemap = [
 						href: "/docs/actors/sqlite",
 						icon: faSqlite,
 					},
+					{
+						title: "Search",
+						href: "/docs/actors/search",
+						icon: faDatabase,
+					},
 					// {
 					// 	title: "Persistence",
 					// 	collapsible: true,
@@ -656,6 +661,11 @@ export const sitemap = [
 					{
 						title: "SQLite",
 						href: "/docs/agent-os/sqlite",
+						icon: faDatabase,
+					},
+					{
+						title: "Search",
+						href: "/docs/agent-os/search",
 						icon: faDatabase,
 					},
 				]

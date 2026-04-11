@@ -1,0 +1,108 @@
+---
+title: "Search"
+description: "Give agents vector similarity search and full-text search capabilities."
+skill: true
+---
+
+Each agentOS actor has built-in [vector search and full-text search](/docs/actors/search) powered by sqlite-vec and FTS5. Expose it to agents as host tools for RAG, semantic search, and knowledge retrieval.
+
+## Setup
+
+Add `search` config to your `agentOs()` definition. The search actions are automatically available on the actor.
+
+```ts @nocheck
+import { agentOs } from "rivetkit/agent-os";
+import { setup } from "rivetkit";
+import common from "@rivet-dev/agent-os-common";
+import pi from "@rivet-dev/agent-os-pi";
+import { db } from "rivetkit/db";
+import { search } from "rivetkit/search";
+import { toolKit, hostTool } from "@rivet-dev/agent-os-core";
+import { z } from "zod";
+
+const actorDb = db({});
+
+const searchToolkit = toolKit({
+  name: "search",
+  description: "Semantic and full-text search over indexed documents",
+  tools: {
+    upsert: hostTool({
+      description: "Index a document with its embedding and text content for later search.",
+      inputSchema: z.object({
+        id: z.string(),
+        values: z.array(z.number()).describe("Vector embedding"),
+        title: z.string(),
+        content: z.string(),
+      }),
+      execute: async (input, c) => {
+        return await c.searchUpsert([{
+          id: input.id,
+          values: input.values,
+          text: { title: input.title, content: input.content },
+        }]);
+      },
+    }),
+    query: hostTool({
+      description: "Find documents similar to a query vector. Returns the closest matches by cosine similarity.",
+      inputSchema: z.object({
+        values: z.array(z.number()).describe("Query embedding vector"),
+        topK: z.number().default(5),
+      }),
+      execute: async (input, c) => {
+        return await c.searchQuery(input.values, {
+          topK: input.topK,
+          returnMetadata: true,
+          returnText: true,
+        });
+      },
+    }),
+    textSearch: hostTool({
+      description: "Full-text search over indexed documents using keywords.",
+      inputSchema: z.object({
+        query: z.string().describe("Search query (supports AND, OR, NOT, phrases)"),
+        limit: z.number().default(10),
+      }),
+      execute: async (input, c) => {
+        return await c.searchText(input.query, { limit: input.limit });
+      },
+    }),
+  },
+});
+
+const vm = agentOs({
+  db: actorDb,
+  search: {
+    vector: { dimensions: 384, metric: "cosine" },
+    text: { columns: ["title", "content"] },
+  },
+  options: { software: [common, pi], toolKits: [searchToolkit] },
+});
+
+export const registry = setup({ use: { vm } });
+registry.start();
+```
+
+## Available actions
+
+When `search` is configured, the following actor actions are available:
+
+| Action | Description |
+|--------|-------------|
+| `searchUpsert(docs)` | Insert or replace documents with vectors, text, and metadata |
+| `searchInsert(docs)` | Insert documents (errors on duplicate IDs) |
+| `searchQuery(vector, opts)` | Vector similarity search |
+| `searchText(query, opts)` | Full-text search with FTS5 MATCH |
+| `searchGetByIds(ids)` | Retrieve documents by ID |
+| `searchDeleteByIds(ids)` | Remove documents from all indexes |
+
+## Use cases
+
+- **RAG (Retrieval-Augmented Generation)**: index code, docs, or conversation history as embeddings, then retrieve relevant context before each LLM call.
+- **Agent memory**: let agents store and search their own notes, observations, and learned facts.
+- **Knowledge base**: build a searchable index of project files, documentation, or external data.
+
+## Related
+
+- [Search API reference](/docs/actors/search) for the full API including distance metrics, FTS5 syntax, and configuration options.
+- [SQLite](/docs/agent-os/sqlite) for raw SQL access.
+- [Tools](/docs/agent-os/tools) for how host tools work.

@@ -104,6 +104,7 @@ name = "rivetkit-sqlite-native"
 version = "2.1.6"
 dependencies = [
  "async-trait",
+ "cc",
  "getrandom",
  "libsqlite3-sys",
  "tokio",

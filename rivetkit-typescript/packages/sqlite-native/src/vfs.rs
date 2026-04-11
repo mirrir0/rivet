@@ -8,13 +8,24 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr;
 use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 
 use libsqlite3_sys::*;
 use tokio::runtime::Handle;
 
 use crate::kv;
 use crate::sqlite_kv::{KvGetResult, SqliteKv};
+
+// sqlite-vec extension entry point, compiled via build.rs.
+extern "C" {
+	fn sqlite3_vec_init(
+		db: *mut sqlite3,
+		pz_err_msg: *mut *mut c_char,
+		p_api: *const sqlite3_api_routines,
+	) -> c_int;
+}
+
+static VEC_INIT: Once = Once::new();
 
 // MARK: Panic Guard
 
@@ -1287,6 +1298,16 @@ impl Drop for NativeDatabase {
 }
 
 pub fn open_database(vfs: KvVfs, file_name: &str) -> Result<NativeDatabase, String> {
+	// Register the sqlite-vec extension once per process. All subsequent
+	// sqlite3_open calls will automatically run sqlite3_vec_init.
+	VEC_INIT.call_once(|| {
+		let rc = unsafe { sqlite3_auto_extension(Some(sqlite3_vec_init)) };
+		assert_eq!(
+			rc, SQLITE_OK,
+			"failed to register sqlite3_vec_init auto-extension"
+		);
+	});
+
 	let c_name = CString::new(file_name).map_err(|err| err.to_string())?;
 	let mut db: *mut sqlite3 = ptr::null_mut();
 
@@ -1409,5 +1430,571 @@ mod tests {
 		assert!(page[EMPTY_DB_PAGE_HEADER_PREFIX.len()..]
 			.iter()
 			.all(|byte| *byte == 0));
+	}
+
+	// -- sqlite-vec test helpers --
+
+	/// Open an in-memory database with the sqlite-vec extension auto-registered.
+	fn open_vec_db() -> *mut sqlite3 {
+		VEC_INIT.call_once(|| {
+			let rc = unsafe { sqlite3_auto_extension(Some(sqlite3_vec_init)) };
+			assert_eq!(rc, SQLITE_OK);
+		});
+
+		let mut db: *mut sqlite3 = ptr::null_mut();
+		let rc = unsafe {
+			sqlite3_open_v2(
+				b":memory:\0".as_ptr() as *const c_char,
+				&mut db,
+				SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
+				ptr::null(),
+			)
+		};
+		assert_eq!(rc, SQLITE_OK);
+		assert!(!db.is_null());
+		db
+	}
+
+	/// Execute a SQL statement, panic on failure.
+	fn exec(db: *mut sqlite3, sql: &str) {
+		let c = CString::new(sql).unwrap();
+		let mut err: *mut c_char = ptr::null_mut();
+		let rc = unsafe { sqlite3_exec(db, c.as_ptr(), None, ptr::null_mut(), &mut err) };
+		if rc != SQLITE_OK {
+			let msg = if err.is_null() {
+				format!("rc={rc}")
+			} else {
+				let s = unsafe { CStr::from_ptr(err).to_string_lossy().to_string() };
+				unsafe { sqlite3_free(err as *mut c_void) };
+				s
+			};
+			panic!("SQL failed: {msg}\n  query: {sql}");
+		}
+	}
+
+	/// Execute a query and return the first column of every row as f64.
+	fn query_f64(db: *mut sqlite3, sql: &str) -> Vec<f64> {
+		let c = CString::new(sql).unwrap();
+		let mut stmt: *mut sqlite3_stmt = ptr::null_mut();
+		let rc = unsafe { sqlite3_prepare_v2(db, c.as_ptr(), -1, &mut stmt, ptr::null_mut()) };
+		assert_eq!(rc, SQLITE_OK, "prepare failed for: {sql}");
+
+		let mut vals = Vec::new();
+		loop {
+			let rc = unsafe { sqlite3_step(stmt) };
+			if rc == SQLITE_DONE {
+				break;
+			}
+			assert_eq!(rc, SQLITE_ROW);
+			vals.push(unsafe { sqlite3_column_double(stmt, 0) });
+		}
+		unsafe { sqlite3_finalize(stmt) };
+		vals
+	}
+
+	/// Execute a query and return the first column of every row as i64.
+	fn query_i64(db: *mut sqlite3, sql: &str) -> Vec<i64> {
+		let c = CString::new(sql).unwrap();
+		let mut stmt: *mut sqlite3_stmt = ptr::null_mut();
+		let rc = unsafe { sqlite3_prepare_v2(db, c.as_ptr(), -1, &mut stmt, ptr::null_mut()) };
+		assert_eq!(rc, SQLITE_OK, "prepare failed for: {sql}");
+
+		let mut vals = Vec::new();
+		loop {
+			let rc = unsafe { sqlite3_step(stmt) };
+			if rc == SQLITE_DONE {
+				break;
+			}
+			assert_eq!(rc, SQLITE_ROW);
+			vals.push(unsafe { sqlite3_column_int64(stmt, 0) });
+		}
+		unsafe { sqlite3_finalize(stmt) };
+		vals
+	}
+
+	/// Execute a query and return the first column of the first row as String.
+	fn query_text(db: *mut sqlite3, sql: &str) -> String {
+		let c = CString::new(sql).unwrap();
+		let mut stmt: *mut sqlite3_stmt = ptr::null_mut();
+		let rc = unsafe { sqlite3_prepare_v2(db, c.as_ptr(), -1, &mut stmt, ptr::null_mut()) };
+		assert_eq!(rc, SQLITE_OK, "prepare failed for: {sql}");
+
+		let rc = unsafe { sqlite3_step(stmt) };
+		assert_eq!(rc, SQLITE_ROW, "expected a row for: {sql}");
+
+		let raw = unsafe { sqlite3_column_text(stmt, 0) };
+		let s = if raw.is_null() {
+			String::new()
+		} else {
+			unsafe { CStr::from_ptr(raw as *const c_char) }
+				.to_str()
+				.unwrap()
+				.to_string()
+		};
+		unsafe { sqlite3_finalize(stmt) };
+		s
+	}
+
+	/// Execute a query and return (col0 as i64, col1 as f64) for each row.
+	fn query_id_distance(db: *mut sqlite3, sql: &str) -> Vec<(i64, f64)> {
+		let c = CString::new(sql).unwrap();
+		let mut stmt: *mut sqlite3_stmt = ptr::null_mut();
+		let rc = unsafe { sqlite3_prepare_v2(db, c.as_ptr(), -1, &mut stmt, ptr::null_mut()) };
+		assert_eq!(rc, SQLITE_OK, "prepare failed for: {sql}");
+
+		let mut rows = Vec::new();
+		loop {
+			let rc = unsafe { sqlite3_step(stmt) };
+			if rc == SQLITE_DONE {
+				break;
+			}
+			assert_eq!(rc, SQLITE_ROW);
+			let id = unsafe { sqlite3_column_int64(stmt, 0) };
+			let dist = unsafe { sqlite3_column_double(stmt, 1) };
+			rows.push((id, dist));
+		}
+		unsafe { sqlite3_finalize(stmt) };
+		rows
+	}
+
+	// -- sqlite-vec extension tests --
+
+	#[test]
+	fn vec_version_returns_string() {
+		let db = open_vec_db();
+		let ver = query_text(db, "SELECT vec_version()");
+		assert!(!ver.is_empty());
+		unsafe { sqlite3_close(db) };
+	}
+
+	// -- Vector encoding --
+
+	#[test]
+	fn vec_f32_stores_blob() {
+		let db = open_vec_db();
+		exec(db, "CREATE TABLE t (id INTEGER PRIMARY KEY, v BLOB)");
+		exec(db, "INSERT INTO t VALUES (1, vec_f32('[1.0, 2.0, 3.0]'))");
+
+		let lens = query_i64(db, "SELECT length(v) FROM t WHERE id = 1");
+		// 3 floats * 4 bytes = 12.
+		assert_eq!(lens[0], 12);
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec_int8_stores_blob() {
+		let db = open_vec_db();
+		exec(db, "CREATE TABLE t (id INTEGER PRIMARY KEY, v BLOB)");
+		exec(db, "INSERT INTO t VALUES (1, vec_int8('[1, 2, 3]'))");
+
+		let lens = query_i64(db, "SELECT length(v) FROM t WHERE id = 1");
+		assert_eq!(lens[0], 3);
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec_bit_stores_blob() {
+		let db = open_vec_db();
+		exec(db, "CREATE TABLE t (id INTEGER PRIMARY KEY, v BLOB)");
+		// vec_bit takes a blob, not JSON. Use X'AA' (10101010 in binary).
+		exec(db, "INSERT INTO t VALUES (1, vec_bit(X'AA'))");
+
+		let lens = query_i64(db, "SELECT length(v) FROM t WHERE id = 1");
+		assert_eq!(lens[0], 1);
+		unsafe { sqlite3_close(db) };
+	}
+
+	// -- vec0 virtual table and KNN search --
+
+	fn setup_vec0_table(db: *mut sqlite3) {
+		exec(db, "CREATE VIRTUAL TABLE items USING vec0(embedding float[4])");
+		exec(db, "INSERT INTO items (rowid, embedding) VALUES (1, '[1.0, 0.0, 0.0, 0.0]')");
+		exec(db, "INSERT INTO items (rowid, embedding) VALUES (2, '[0.0, 1.0, 0.0, 0.0]')");
+		exec(db, "INSERT INTO items (rowid, embedding) VALUES (3, '[0.0, 0.0, 1.0, 0.0]')");
+		exec(db, "INSERT INTO items (rowid, embedding) VALUES (4, '[0.0, 0.0, 0.0, 1.0]')");
+		exec(db, "INSERT INTO items (rowid, embedding) VALUES (5, '[0.9, 0.1, 0.0, 0.0]')");
+	}
+
+	#[test]
+	fn vec0_create_and_insert() {
+		let db = open_vec_db();
+		setup_vec0_table(db);
+		let count = query_i64(db, "SELECT COUNT(*) FROM items");
+		assert_eq!(count[0], 5);
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec0_knn_returns_nearest() {
+		let db = open_vec_db();
+		setup_vec0_table(db);
+
+		let results = query_id_distance(
+			db,
+			"SELECT rowid, distance FROM items \
+			 WHERE embedding MATCH '[1.0, 0.0, 0.0, 0.0]' AND k = 3 \
+			 ORDER BY distance",
+		);
+
+		assert_eq!(results.len(), 3);
+		assert_eq!(results[0].0, 1, "nearest should be rowid=1");
+		assert!(results[0].1 < 0.01, "exact match distance should be ~0");
+		assert_eq!(results[1].0, 5, "second nearest should be rowid=5 (near-x)");
+
+		// Distances non-decreasing.
+		for w in results.windows(2) {
+			assert!(w[0].1 <= w[1].1 + 1e-9);
+		}
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec0_knn_empty_table() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE empty USING vec0(v float[4])");
+
+		let results = query_id_distance(
+			db,
+			"SELECT rowid, distance FROM empty \
+			 WHERE v MATCH '[1.0, 0.0, 0.0, 0.0]' AND k = 5 \
+			 ORDER BY distance",
+		);
+		assert!(results.is_empty());
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec0_knn_single_row() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE single USING vec0(v float[2])");
+		exec(db, "INSERT INTO single (rowid, v) VALUES (1, '[1.0, 2.0]')");
+
+		let results = query_id_distance(
+			db,
+			"SELECT rowid, distance FROM single \
+			 WHERE v MATCH '[1.0, 2.0]' AND k = 5 \
+			 ORDER BY distance",
+		);
+		assert_eq!(results.len(), 1);
+		assert_eq!(results[0].0, 1);
+		assert!(results[0].1 < 0.01);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec0_k_larger_than_table() {
+		let db = open_vec_db();
+		setup_vec0_table(db);
+
+		let results = query_id_distance(
+			db,
+			"SELECT rowid, distance FROM items \
+			 WHERE embedding MATCH '[1.0, 0.0, 0.0, 0.0]' AND k = 100 \
+			 ORDER BY distance",
+		);
+		assert_eq!(results.len(), 5);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	// -- Distance functions --
+
+	#[test]
+	fn vec_distance_l2() {
+		let db = open_vec_db();
+		let dist = query_f64(db, "SELECT vec_distance_l2(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))");
+		// L2 distance between [1,0] and [0,1] = sqrt(2) ≈ 1.414
+		assert!((dist[0] - 1.4142135).abs() < 0.001);
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec_distance_cosine() {
+		let db = open_vec_db();
+		// Identical vectors: cosine distance = 0.
+		let same = query_f64(db, "SELECT vec_distance_cosine(vec_f32('[1.0, 0.0]'), vec_f32('[1.0, 0.0]'))");
+		assert!(same[0] < 0.01);
+
+		// Orthogonal vectors: cosine distance = 1.
+		let ortho = query_f64(db, "SELECT vec_distance_cosine(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))");
+		assert!((ortho[0] - 1.0).abs() < 0.01);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec_distance_l1() {
+		let db = open_vec_db();
+		let dist = query_f64(db, "SELECT vec_distance_l1(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))");
+		// L1 = |1-0| + |0-1| = 2.
+		assert!((dist[0] - 2.0).abs() < 0.01);
+		unsafe { sqlite3_close(db) };
+	}
+
+	// -- Vector operations --
+
+	#[test]
+	fn vec_to_json_round_trip() {
+		let db = open_vec_db();
+		let json = query_text(db, "SELECT vec_to_json(vec_f32('[1.0, 2.0, 3.0]'))");
+		assert!(json.contains("1.0") || json.contains("1"));
+		assert!(json.contains("2.0") || json.contains("2"));
+		assert!(json.contains("3.0") || json.contains("3"));
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec_length() {
+		let db = open_vec_db();
+		let len = query_i64(db, "SELECT vec_length(vec_f32('[1.0, 2.0, 3.0, 4.0]'))");
+		assert_eq!(len[0], 4);
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn vec_normalize() {
+		let db = open_vec_db();
+		// Normalized [3,4] should be [0.6, 0.8].
+		let json = query_text(db, "SELECT vec_to_json(vec_normalize(vec_f32('[3.0, 4.0]')))");
+		assert!(json.contains("0.6") || json.contains("0.60"));
+		assert!(json.contains("0.8") || json.contains("0.80"));
+		unsafe { sqlite3_close(db) };
+	}
+
+	// -- Insert many and search --
+
+	#[test]
+	fn vec0_insert_many_and_search() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE pts USING vec0(v float[4])");
+
+		for i in 0..100 {
+			let val = i as f64 / 100.0;
+			let sql = format!(
+				"INSERT INTO pts (rowid, v) VALUES ({i}, '[{val}, {val}, {val}, {val}]')"
+			);
+			exec(db, &sql);
+		}
+
+		let results = query_id_distance(
+			db,
+			"SELECT rowid, distance FROM pts \
+			 WHERE v MATCH '[0.0, 0.0, 0.0, 0.0]' AND k = 5 \
+			 ORDER BY distance",
+		);
+
+		assert_eq!(results.len(), 5);
+		assert_eq!(results[0].0, 0);
+		assert_eq!(results[1].0, 1);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	// -- Delete and search --
+
+	#[test]
+	fn vec0_delete_and_search() {
+		let db = open_vec_db();
+		setup_vec0_table(db);
+
+		exec(db, "DELETE FROM items WHERE rowid = 1");
+
+		let results = query_id_distance(
+			db,
+			"SELECT rowid, distance FROM items \
+			 WHERE embedding MATCH '[1.0, 0.0, 0.0, 0.0]' AND k = 3 \
+			 ORDER BY distance",
+		);
+
+		for (id, _) in &results {
+			assert_ne!(*id, 1);
+		}
+		assert_eq!(results[0].0, 5, "after deleting 1, nearest should be 5 (near-x)");
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	// -- FTS5 tests --
+
+	#[test]
+	fn fts5_create_virtual_table() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(title, body)");
+
+		let names = query_text(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='docs'");
+		assert_eq!(names, "docs");
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_match_search() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(title, body)");
+		exec(db, "INSERT INTO docs VALUES ('SQLite Guide', 'SQLite is a lightweight database engine')");
+		exec(db, "INSERT INTO docs VALUES ('PostgreSQL Guide', 'PostgreSQL is a powerful relational database')");
+		exec(db, "INSERT INTO docs VALUES ('Redis Guide', 'Redis is an in-memory key-value store')");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'database'");
+		assert_eq!(rows[0], 2);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_phrase_query() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+		exec(db, "INSERT INTO docs VALUES ('the quick brown fox')");
+		exec(db, "INSERT INTO docs VALUES ('the quick red car')");
+		exec(db, "INSERT INTO docs VALUES ('a brown fox sleeping')");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH '\"quick brown\"'");
+		assert_eq!(rows[0], 1);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_prefix_query() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+		exec(db, "INSERT INTO docs VALUES ('database management')");
+		exec(db, "INSERT INTO docs VALUES ('data structures')");
+		exec(db, "INSERT INTO docs VALUES ('other topic')");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'data*'");
+		assert_eq!(rows[0], 2);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_boolean_and() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+		exec(db, "INSERT INTO docs VALUES ('red apple pie')");
+		exec(db, "INSERT INTO docs VALUES ('red cherry cake')");
+		exec(db, "INSERT INTO docs VALUES ('blue apple tart')");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'red AND apple'");
+		assert_eq!(rows[0], 1);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_boolean_or() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+		exec(db, "INSERT INTO docs VALUES ('cat sleeping')");
+		exec(db, "INSERT INTO docs VALUES ('dog playing')");
+		exec(db, "INSERT INTO docs VALUES ('fish swimming')");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'cat OR dog'");
+		assert_eq!(rows[0], 2);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_boolean_not() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+		exec(db, "INSERT INTO docs VALUES ('red apple')");
+		exec(db, "INSERT INTO docs VALUES ('red cherry')");
+		exec(db, "INSERT INTO docs VALUES ('blue apple')");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'apple NOT red'");
+		assert_eq!(rows[0], 1);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_column_filter() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(title, body)");
+		exec(db, "INSERT INTO docs VALUES ('SQLite', 'A database engine')");
+		exec(db, "INSERT INTO docs VALUES ('A database tool', 'Helps manage SQLite')");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'title:database'");
+		assert_eq!(rows[0], 1);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_highlight() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+		exec(db, "INSERT INTO docs VALUES ('the quick brown fox')");
+
+		let result = query_text(db, "SELECT highlight(docs, 0, '<b>', '</b>') FROM docs WHERE docs MATCH 'brown'");
+		assert_eq!(result, "the quick <b>brown</b> fox");
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_bm25_ranking() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+		exec(db, "INSERT INTO docs VALUES ('database database database is great')");
+		exec(db, "INSERT INTO docs VALUES ('database is a tool')");
+
+		let scores = query_f64(db, "SELECT bm25(docs) FROM docs WHERE docs MATCH 'database' ORDER BY bm25(docs)");
+		assert_eq!(scores.len(), 2);
+		// bm25 returns negative; lower = better match.
+		assert!(scores[0] <= scores[1]);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_delete_removes_from_index() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+		exec(db, "INSERT INTO docs (rowid, content) VALUES (1, 'alpha')");
+		exec(db, "INSERT INTO docs (rowid, content) VALUES (2, 'beta')");
+		exec(db, "INSERT INTO docs (rowid, content) VALUES (3, 'alpha beta')");
+
+		exec(db, "DELETE FROM docs WHERE rowid = 1");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'alpha'");
+		assert_eq!(rows[0], 1);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_empty_table_search() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'anything'");
+		assert_eq!(rows[0], 0);
+
+		unsafe { sqlite3_close(db) };
+	}
+
+	#[test]
+	fn fts5_many_documents() {
+		let db = open_vec_db();
+		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
+
+		for i in 0..100 {
+			let word = if i % 10 == 0 { "target" } else { "filler" };
+			let sql = format!("INSERT INTO docs VALUES ('document {i} with {word} text')");
+			exec(db, &sql);
+		}
+
+		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'target'");
+		assert_eq!(rows[0], 10);
+
+		unsafe { sqlite3_close(db) };
 	}
 }

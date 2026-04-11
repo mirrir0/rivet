@@ -5,6 +5,7 @@ import type {
 } from "@rivet-dev/agent-os-core";
 import type { ActorContext, BeforeConnectContext } from "@/actor/contexts";
 import { z } from "zod/v4";
+import type { SearchConfig } from "@/vectors/mod";
 import type { AgentOsActorState, AgentOsActorVars } from "./types";
 
 const zFunction = <
@@ -25,6 +26,7 @@ export const agentOsActorConfigSchema = z
 			})
 			.strict()
 			.prefault(() => ({})),
+		search: z.custom<SearchConfig>((val) => typeof val === "object" && val !== null).optional(),
 		onBeforeConnect: zFunction().optional(),
 		onSessionEvent: zFunction().optional(),
 		onPermissionRequest: zFunction().optional(),

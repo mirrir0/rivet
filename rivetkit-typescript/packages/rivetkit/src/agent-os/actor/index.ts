@@ -34,6 +34,7 @@ import {
 	buildSessionActions,
 	buildSessionPersistenceActions,
 } from "./session";
+import { buildSearchActions } from "./search";
 import { buildShellActions } from "./shell";
 
 // --- VM lifecycle helpers ---
@@ -249,6 +250,7 @@ export function agentOs<TConnParams = undefined>(
 			...buildShellActions(parsedConfig),
 			...buildCronActions(parsedConfig),
 			...buildNetworkActions(parsedConfig),
+			...buildSearchActions(parsedConfig),
 		},
 	});
 }

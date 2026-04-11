@@ -20,6 +20,7 @@ import {
 } from "./action-types";
 import { dbActorDrizzle } from "./actor-db-drizzle";
 import { dbActorRaw } from "./actor-db-raw";
+import { dbVectorActor } from "./actor-db-vector";
 import { onStateChangeActor } from "./actor-onstatechange";
 import { connErrorSerializationActor } from "./conn-error-serialization";
 import { dbPragmaMigrationActor } from "./db-pragma-migration";
@@ -296,6 +297,8 @@ export const registry = setup({
 		workflowSpawnParentActor,
 		// From actor-db-raw.ts
 		dbActorRaw,
+		// From actor-db-vector.ts
+		dbVectorActor,
 		// From actor-db-drizzle.ts
 		dbActorDrizzle,
 		// From db-lifecycle.ts
