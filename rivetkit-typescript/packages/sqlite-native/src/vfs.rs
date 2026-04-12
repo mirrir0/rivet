@@ -4,7 +4,7 @@
 //! `rivetkit-typescript/packages/sqlite-wasm/src/vfs.ts`.
 
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,7 +17,7 @@ use crate::kv;
 use crate::sqlite_kv::{KvGetResult, SqliteKv};
 
 // sqlite-vec extension entry point, compiled via build.rs.
-extern "C" {
+unsafe extern "C" {
 	fn sqlite3_vec_init(
 		db: *mut sqlite3,
 		pz_err_msg: *mut *mut c_char,
@@ -1427,9 +1427,11 @@ mod tests {
 			&page[..EMPTY_DB_PAGE_HEADER_PREFIX.len()],
 			&EMPTY_DB_PAGE_HEADER_PREFIX
 		);
-		assert!(page[EMPTY_DB_PAGE_HEADER_PREFIX.len()..]
-			.iter()
-			.all(|byte| *byte == 0));
+		assert!(
+			page[EMPTY_DB_PAGE_HEADER_PREFIX.len()..]
+				.iter()
+				.all(|byte| *byte == 0)
+		);
 	}
 
 	// -- sqlite-vec test helpers --
@@ -1607,12 +1609,30 @@ mod tests {
 	// -- vec0 virtual table and KNN search --
 
 	fn setup_vec0_table(db: *mut sqlite3) {
-		exec(db, "CREATE VIRTUAL TABLE items USING vec0(embedding float[4])");
-		exec(db, "INSERT INTO items (rowid, embedding) VALUES (1, '[1.0, 0.0, 0.0, 0.0]')");
-		exec(db, "INSERT INTO items (rowid, embedding) VALUES (2, '[0.0, 1.0, 0.0, 0.0]')");
-		exec(db, "INSERT INTO items (rowid, embedding) VALUES (3, '[0.0, 0.0, 1.0, 0.0]')");
-		exec(db, "INSERT INTO items (rowid, embedding) VALUES (4, '[0.0, 0.0, 0.0, 1.0]')");
-		exec(db, "INSERT INTO items (rowid, embedding) VALUES (5, '[0.9, 0.1, 0.0, 0.0]')");
+		exec(
+			db,
+			"CREATE VIRTUAL TABLE items USING vec0(embedding float[4])",
+		);
+		exec(
+			db,
+			"INSERT INTO items (rowid, embedding) VALUES (1, '[1.0, 0.0, 0.0, 0.0]')",
+		);
+		exec(
+			db,
+			"INSERT INTO items (rowid, embedding) VALUES (2, '[0.0, 1.0, 0.0, 0.0]')",
+		);
+		exec(
+			db,
+			"INSERT INTO items (rowid, embedding) VALUES (3, '[0.0, 0.0, 1.0, 0.0]')",
+		);
+		exec(
+			db,
+			"INSERT INTO items (rowid, embedding) VALUES (4, '[0.0, 0.0, 0.0, 1.0]')",
+		);
+		exec(
+			db,
+			"INSERT INTO items (rowid, embedding) VALUES (5, '[0.9, 0.1, 0.0, 0.0]')",
+		);
 	}
 
 	#[test]
@@ -1705,7 +1725,10 @@ mod tests {
 	#[test]
 	fn vec_distance_l2() {
 		let db = open_vec_db();
-		let dist = query_f64(db, "SELECT vec_distance_l2(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))");
+		let dist = query_f64(
+			db,
+			"SELECT vec_distance_l2(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))",
+		);
 		// L2 distance between [1,0] and [0,1] = sqrt(2) ≈ 1.414
 		assert!((dist[0] - 1.4142135).abs() < 0.001);
 		unsafe { sqlite3_close(db) };
@@ -1715,11 +1738,17 @@ mod tests {
 	fn vec_distance_cosine() {
 		let db = open_vec_db();
 		// Identical vectors: cosine distance = 0.
-		let same = query_f64(db, "SELECT vec_distance_cosine(vec_f32('[1.0, 0.0]'), vec_f32('[1.0, 0.0]'))");
+		let same = query_f64(
+			db,
+			"SELECT vec_distance_cosine(vec_f32('[1.0, 0.0]'), vec_f32('[1.0, 0.0]'))",
+		);
 		assert!(same[0] < 0.01);
 
 		// Orthogonal vectors: cosine distance = 1.
-		let ortho = query_f64(db, "SELECT vec_distance_cosine(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))");
+		let ortho = query_f64(
+			db,
+			"SELECT vec_distance_cosine(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))",
+		);
 		assert!((ortho[0] - 1.0).abs() < 0.01);
 
 		unsafe { sqlite3_close(db) };
@@ -1728,7 +1757,10 @@ mod tests {
 	#[test]
 	fn vec_distance_l1() {
 		let db = open_vec_db();
-		let dist = query_f64(db, "SELECT vec_distance_l1(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))");
+		let dist = query_f64(
+			db,
+			"SELECT vec_distance_l1(vec_f32('[1.0, 0.0]'), vec_f32('[0.0, 1.0]'))",
+		);
 		// L1 = |1-0| + |0-1| = 2.
 		assert!((dist[0] - 2.0).abs() < 0.01);
 		unsafe { sqlite3_close(db) };
@@ -1758,7 +1790,10 @@ mod tests {
 	fn vec_normalize() {
 		let db = open_vec_db();
 		// Normalized [3,4] should be [0.6, 0.8].
-		let json = query_text(db, "SELECT vec_to_json(vec_normalize(vec_f32('[3.0, 4.0]')))");
+		let json = query_text(
+			db,
+			"SELECT vec_to_json(vec_normalize(vec_f32('[3.0, 4.0]')))",
+		);
 		assert!(json.contains("0.6") || json.contains("0.60"));
 		assert!(json.contains("0.8") || json.contains("0.80"));
 		unsafe { sqlite3_close(db) };
@@ -1773,9 +1808,8 @@ mod tests {
 
 		for i in 0..100 {
 			let val = i as f64 / 100.0;
-			let sql = format!(
-				"INSERT INTO pts (rowid, v) VALUES ({i}, '[{val}, {val}, {val}, {val}]')"
-			);
+			let sql =
+				format!("INSERT INTO pts (rowid, v) VALUES ({i}, '[{val}, {val}, {val}, {val}]')");
 			exec(db, &sql);
 		}
 
@@ -1812,7 +1846,10 @@ mod tests {
 		for (id, _) in &results {
 			assert_ne!(*id, 1);
 		}
-		assert_eq!(results[0].0, 5, "after deleting 1, nearest should be 5 (near-x)");
+		assert_eq!(
+			results[0].0, 5,
+			"after deleting 1, nearest should be 5 (near-x)"
+		);
 
 		unsafe { sqlite3_close(db) };
 	}
@@ -1824,7 +1861,10 @@ mod tests {
 		let db = open_vec_db();
 		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(title, body)");
 
-		let names = query_text(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='docs'");
+		let names = query_text(
+			db,
+			"SELECT name FROM sqlite_master WHERE type='table' AND name='docs'",
+		);
 		assert_eq!(names, "docs");
 
 		unsafe { sqlite3_close(db) };
@@ -1834,9 +1874,18 @@ mod tests {
 	fn fts5_match_search() {
 		let db = open_vec_db();
 		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(title, body)");
-		exec(db, "INSERT INTO docs VALUES ('SQLite Guide', 'SQLite is a lightweight database engine')");
-		exec(db, "INSERT INTO docs VALUES ('PostgreSQL Guide', 'PostgreSQL is a powerful relational database')");
-		exec(db, "INSERT INTO docs VALUES ('Redis Guide', 'Redis is an in-memory key-value store')");
+		exec(
+			db,
+			"INSERT INTO docs VALUES ('SQLite Guide', 'SQLite is a lightweight database engine')",
+		);
+		exec(
+			db,
+			"INSERT INTO docs VALUES ('PostgreSQL Guide', 'PostgreSQL is a powerful relational database')",
+		);
+		exec(
+			db,
+			"INSERT INTO docs VALUES ('Redis Guide', 'Redis is an in-memory key-value store')",
+		);
 
 		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'database'");
 		assert_eq!(rows[0], 2);
@@ -1852,7 +1901,10 @@ mod tests {
 		exec(db, "INSERT INTO docs VALUES ('the quick red car')");
 		exec(db, "INSERT INTO docs VALUES ('a brown fox sleeping')");
 
-		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH '\"quick brown\"'");
+		let rows = query_i64(
+			db,
+			"SELECT COUNT(*) FROM docs WHERE docs MATCH '\"quick brown\"'",
+		);
 		assert_eq!(rows[0], 1);
 
 		unsafe { sqlite3_close(db) };
@@ -1880,7 +1932,10 @@ mod tests {
 		exec(db, "INSERT INTO docs VALUES ('red cherry cake')");
 		exec(db, "INSERT INTO docs VALUES ('blue apple tart')");
 
-		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'red AND apple'");
+		let rows = query_i64(
+			db,
+			"SELECT COUNT(*) FROM docs WHERE docs MATCH 'red AND apple'",
+		);
 		assert_eq!(rows[0], 1);
 
 		unsafe { sqlite3_close(db) };
@@ -1894,7 +1949,10 @@ mod tests {
 		exec(db, "INSERT INTO docs VALUES ('dog playing')");
 		exec(db, "INSERT INTO docs VALUES ('fish swimming')");
 
-		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'cat OR dog'");
+		let rows = query_i64(
+			db,
+			"SELECT COUNT(*) FROM docs WHERE docs MATCH 'cat OR dog'",
+		);
 		assert_eq!(rows[0], 2);
 
 		unsafe { sqlite3_close(db) };
@@ -1908,7 +1966,10 @@ mod tests {
 		exec(db, "INSERT INTO docs VALUES ('red cherry')");
 		exec(db, "INSERT INTO docs VALUES ('blue apple')");
 
-		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'apple NOT red'");
+		let rows = query_i64(
+			db,
+			"SELECT COUNT(*) FROM docs WHERE docs MATCH 'apple NOT red'",
+		);
 		assert_eq!(rows[0], 1);
 
 		unsafe { sqlite3_close(db) };
@@ -1918,10 +1979,19 @@ mod tests {
 	fn fts5_column_filter() {
 		let db = open_vec_db();
 		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(title, body)");
-		exec(db, "INSERT INTO docs VALUES ('SQLite', 'A database engine')");
-		exec(db, "INSERT INTO docs VALUES ('A database tool', 'Helps manage SQLite')");
+		exec(
+			db,
+			"INSERT INTO docs VALUES ('SQLite', 'A database engine')",
+		);
+		exec(
+			db,
+			"INSERT INTO docs VALUES ('A database tool', 'Helps manage SQLite')",
+		);
 
-		let rows = query_i64(db, "SELECT COUNT(*) FROM docs WHERE docs MATCH 'title:database'");
+		let rows = query_i64(
+			db,
+			"SELECT COUNT(*) FROM docs WHERE docs MATCH 'title:database'",
+		);
 		assert_eq!(rows[0], 1);
 
 		unsafe { sqlite3_close(db) };
@@ -1933,7 +2003,10 @@ mod tests {
 		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
 		exec(db, "INSERT INTO docs VALUES ('the quick brown fox')");
 
-		let result = query_text(db, "SELECT highlight(docs, 0, '<b>', '</b>') FROM docs WHERE docs MATCH 'brown'");
+		let result = query_text(
+			db,
+			"SELECT highlight(docs, 0, '<b>', '</b>') FROM docs WHERE docs MATCH 'brown'",
+		);
 		assert_eq!(result, "the quick <b>brown</b> fox");
 
 		unsafe { sqlite3_close(db) };
@@ -1943,10 +2016,16 @@ mod tests {
 	fn fts5_bm25_ranking() {
 		let db = open_vec_db();
 		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
-		exec(db, "INSERT INTO docs VALUES ('database database database is great')");
+		exec(
+			db,
+			"INSERT INTO docs VALUES ('database database database is great')",
+		);
 		exec(db, "INSERT INTO docs VALUES ('database is a tool')");
 
-		let scores = query_f64(db, "SELECT bm25(docs) FROM docs WHERE docs MATCH 'database' ORDER BY bm25(docs)");
+		let scores = query_f64(
+			db,
+			"SELECT bm25(docs) FROM docs WHERE docs MATCH 'database' ORDER BY bm25(docs)",
+		);
 		assert_eq!(scores.len(), 2);
 		// bm25 returns negative; lower = better match.
 		assert!(scores[0] <= scores[1]);
@@ -1960,7 +2039,10 @@ mod tests {
 		exec(db, "CREATE VIRTUAL TABLE docs USING fts5(content)");
 		exec(db, "INSERT INTO docs (rowid, content) VALUES (1, 'alpha')");
 		exec(db, "INSERT INTO docs (rowid, content) VALUES (2, 'beta')");
-		exec(db, "INSERT INTO docs (rowid, content) VALUES (3, 'alpha beta')");
+		exec(
+			db,
+			"INSERT INTO docs (rowid, content) VALUES (3, 'alpha beta')",
+		);
 
 		exec(db, "DELETE FROM docs WHERE rowid = 1");
 

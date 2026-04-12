@@ -5,6 +5,8 @@ import type {
 } from "@rivet-dev/agent-os-core";
 import type { ActorContext, BeforeConnectContext } from "@/actor/contexts";
 import { z } from "zod/v4";
+import type { DatabaseProvider } from "@/actor/database";
+import type { RawAccess } from "@/db/config";
 import type { SearchConfig } from "@/vectors/mod";
 import type { AgentOsActorState, AgentOsActorVars } from "./types";
 
@@ -26,6 +28,7 @@ export const agentOsActorConfigSchema = z
 			})
 			.strict()
 			.prefault(() => ({})),
+		onDbMigrate: zFunction<(db: RawAccess) => void | Promise<void>>().optional(),
 		search: z.custom<SearchConfig>((val) => typeof val === "object" && val !== null).optional(),
 		onBeforeConnect: zFunction().optional(),
 		onSessionEvent: zFunction().optional(),

@@ -1,0 +1,31 @@
+{
+	"name": "example-agent-os-memory",
+	"version": "2.0.21",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"server": "tsx src/server.ts",
+		"client": "tsx src/client.ts",
+		"check-types": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@rivet-dev/agent-os-common": "*",
+		"@rivet-dev/agent-os-core": "*",
+		"@rivet-dev/agent-os-pi": "*",
+		"rivetkit": "*",
+		"zod": "^3.25.0"
+	},
+	"devDependencies": {
+		"@types/node": "^22.13.9",
+		"tsx": "^3.12.7",
+		"typescript": "^5.5.2"
+	},
+	"template": {
+		"technologies": ["typescript"],
+		"tags": ["agent-os", "vm", "memory", "search"],
+		"noFrontend": true,
+		"skipVercel": true
+	},
+	"stableVersion": "0.8.0",
+	"license": "MIT"
+}

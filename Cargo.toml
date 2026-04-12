@@ -56,9 +56,7 @@ members = [
   "engine/sdks/rust/envoy-protocol",
   "engine/sdks/rust/epoxy-protocol",
   "engine/sdks/rust/test-envoy",
-  "engine/sdks/rust/ups-protocol"
-]
-exclude = [
+  "engine/sdks/rust/ups-protocol",
   "rivetkit-typescript/packages/sqlite-native",
   "rivetkit-typescript/packages/rivetkit-native",
 ]
@@ -148,7 +146,12 @@ exclude = [
   tracing-slog = "0.2"
   vergen-gitcl = "1.0.0"
   reqwest-eventsource = "0.6.0"
-
+  rivetkit-sqlite-native = { path = "rivetkit-typescript/packages/sqlite-native" }
+  napi = { version = "2", default-features = false, features = ["napi6", "async", "serde-json"] }
+  napi-derive = "2"
+  napi-build = "2"
+  getrandom = "0.2"
+  libsqlite3-sys = { version = "0.30", features = ["bundled"] }
 
     [workspace.dependencies.vergen]
     version = "9.0.4"

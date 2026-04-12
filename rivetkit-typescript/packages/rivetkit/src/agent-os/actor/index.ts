@@ -182,7 +182,12 @@ export function agentOs<TConnParams = undefined>(
 			sessions: new Set(),
 		}),
 		db: db({
-			onMigrate: migrateAgentOsTables,
+			onMigrate: async (dbClient) => {
+				await migrateAgentOsTables(dbClient);
+				if (parsedConfig.onDbMigrate) {
+					await parsedConfig.onDbMigrate(dbClient);
+				}
+			},
 		}),
 		events: {
 			sessionEvent: sessionEventToken,
