@@ -13,6 +13,7 @@ import { runActorConnTests } from "./tests/actor-conn";
 import { runActorConnHibernationTests } from "./tests/actor-conn-hibernation";
 import { runActorConnStateTests } from "./tests/actor-conn-state";
 import { runActorDbTests } from "./tests/actor-db";
+import { runActorImportSnapshotDbTests } from "./tests/actor-import-snapshot-db";
 import { runActorDbRawTests } from "./tests/actor-db-raw";
 import { runActorDbStressTests } from "./tests/actor-db-stress";
 import { runConnErrorSerializationTests } from "./tests/conn-error-serialization";
@@ -108,6 +109,7 @@ export interface DriverDeployOutput {
 	endpoint: string;
 	namespace: string;
 	runnerName: string;
+	token?: string;
 	hardCrashActor?: (actorId: string) => Promise<void>;
 	hardCrashPreservesData?: boolean;
 
@@ -152,6 +154,7 @@ export function runDriverTests(
 						runConnErrorSerializationTests(driverTestConfig);
 
 						runActorDbTests(driverTestConfig);
+						runActorImportSnapshotDbTests(driverTestConfig);
 
 						runActorDestroyTests(driverTestConfig);
 
@@ -304,6 +307,7 @@ export async function createTestRuntime(
 			endpoint: rivetEngine.endpoint,
 			namespace: rivetEngine.namespace,
 			runnerName: rivetEngine.runnerName,
+			token: rivetEngine.token,
 			hardCrashActor,
 			hardCrashPreservesData,
 			cleanup,
@@ -389,6 +393,7 @@ export async function createTestRuntime(
 			endpoint: serverEndpoint,
 			namespace: "default",
 			runnerName: "default",
+			token: undefined,
 			hardCrashActor: managerDriver.hardCrashActor?.bind(managerDriver),
 			hardCrashPreservesData: true,
 			cleanup,

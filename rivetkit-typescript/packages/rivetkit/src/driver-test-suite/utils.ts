@@ -2,7 +2,7 @@ import { type TestContext, vi } from "vitest";
 import { assertUnreachable } from "@/actor/utils";
 import { type Client, createClient } from "@/client/mod";
 import { createClientWithDriver } from "@/mod";
-import type { registry } from "../../fixtures/driver-test-suite/registry";
+import type { registry } from "../../fixtures/driver-test-suite/registry-static";
 import { logger } from "./log";
 import type { DriverTestConfig } from "./mod";
 import { createTestInlineClientDriver } from "./test-inline-client-driver";
@@ -17,6 +17,9 @@ export async function setupDriverTest(
 ): Promise<{
 	client: Client<typeof registry>;
 	endpoint: string;
+	namespace: string;
+	runnerName: string;
+	token?: string;
 	hardCrashActor?: (actorId: string) => Promise<void>;
 	hardCrashPreservesData: boolean;
 }> {
@@ -30,6 +33,7 @@ export async function setupDriverTest(
 		endpoint,
 		namespace,
 		runnerName,
+		token,
 		hardCrashActor,
 		hardCrashPreservesData,
 		cleanup,
@@ -73,9 +77,46 @@ export async function setupDriverTest(
 	return {
 		client,
 		endpoint,
+		namespace,
+		runnerName,
+		token,
 		hardCrashActor,
 		hardCrashPreservesData: hardCrashPreservesData ?? false,
 	};
+}
+
+export interface ImportActorSnapshotResponse {
+	imported_actors: number;
+	skipped_actors: number;
+	warnings: string[];
+}
+
+export async function importActorSnapshot(input: {
+	endpoint: string;
+	namespace: string;
+	token: string;
+	archivePath: string;
+}): Promise<ImportActorSnapshotResponse> {
+	const response = await fetch(
+		`${input.endpoint.replace(/\/$/, "")}/admin/actors/import`,
+		{
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${input.token}`,
+			},
+			body: JSON.stringify({
+				target_namespace: input.namespace,
+				archive_path: input.archivePath,
+			}),
+		},
+	);
+	if (!response.ok) {
+		throw new Error(
+			`import actor snapshot failed: ${response.status} ${response.statusText} ${await response.text()}`,
+		);
+	}
+	return (await response.json()) as ImportActorSnapshotResponse;
 }
 
 export async function waitFor(

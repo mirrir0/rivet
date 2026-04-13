@@ -63,7 +63,7 @@ for (const registryVariant of getDriverRegistryVariants(__dirname)) {
 						const namespace = `test-${crypto.randomUUID().slice(0, 8)}`;
 						const poolName =
 							process.env.RIVET_POOL_NAME ||
-							`test-driver-${crypto.randomUUID().slice(0, 8)}`;
+							"test-driver";
 						const token =
 							process.env.RIVET_TOKEN || "dev";
 

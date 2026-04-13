@@ -80,6 +80,7 @@ import { dockerSandboxActor, dockerSandboxControlActor } from "./sandbox";
 import { scheduled } from "./scheduled";
 import { dbStressActor } from "./db-stress";
 import { scheduledDb } from "./scheduled-db";
+import { sqliteCounter } from "./sqlite-import-snapshot";
 import {
 	sleep,
 	sleepRawWsAddEventListenerClose,
@@ -175,6 +176,8 @@ export const registry = setup({
 		dbStressActor,
 		// From scheduled-db.ts
 		scheduledDb,
+		// From sqlite-import-snapshot.ts
+		sqliteCounter,
 		// From sandbox.ts
 		dockerSandboxControlActor,
 		dockerSandboxActor,
