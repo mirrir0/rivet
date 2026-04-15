@@ -102,10 +102,7 @@ function getRequestConnParams(request: Request): unknown {
 }
 
 function getRequestExposeInternalError(): boolean {
-	return (
-		getEnvUniversal("RIVET_EXPOSE_ERRORS") === "1" ||
-		getEnvUniversal("NODE_ENV") === "development"
-	);
+	return getEnvUniversal("RIVET_EXPOSE_ERRORS") === "1";
 }
 
 function buildErrorResponse(request: Request, error: unknown): Response {
@@ -476,7 +473,11 @@ export class DynamicActorIsolateRuntime {
 					XDG_DATA_HOME: `${DYNAMIC_SANDBOX_APP_ROOT}/.local/share`,
 					XDG_CACHE_HOME: `${DYNAMIC_SANDBOX_APP_ROOT}/.cache`,
 					TMPDIR: DYNAMIC_SANDBOX_TMP_ROOT,
-					RIVET_EXPOSE_ERRORS: "1",
+					...(process.env.RIVET_EXPOSE_ERRORS
+						? {
+								RIVET_EXPOSE_ERRORS: process.env.RIVET_EXPOSE_ERRORS,
+							}
+						: {}),
 					...(process.env.RIVETKIT_TEST_DOCKER_HELPER_URL
 						? {
 								RIVETKIT_TEST_DOCKER_HELPER_URL:

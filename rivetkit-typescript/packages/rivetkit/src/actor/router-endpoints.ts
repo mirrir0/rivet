@@ -373,13 +373,10 @@ export function getRequestEncoding(req: HonoRequest): Encoding {
 
 /**
  * Determines whether internal errors should be exposed to the client.
- * Returns true if RIVET_EXPOSE_ERRORS=1 or NODE_ENV=development.
+ * Returns true if RIVET_EXPOSE_ERRORS=1.
  */
 export function getRequestExposeInternalError(_req: Request): boolean {
-	return (
-		getEnvUniversal("RIVET_EXPOSE_ERRORS") === "1" ||
-		getEnvUniversal("NODE_ENV") === "development"
-	);
+	return getEnvUniversal("RIVET_EXPOSE_ERRORS") === "1";
 }
 
 export function getRequestQuery(c: HonoContext): unknown {
