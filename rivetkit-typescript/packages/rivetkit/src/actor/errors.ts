@@ -12,6 +12,8 @@ interface ActorErrorOptions extends ErrorOptions {
 	public?: boolean;
 	/** Metadata associated with this error. This will be sent to clients. */
 	metadata?: unknown;
+	/** HTTP status code override for serialized responses. */
+	statusCode?: number;
 }
 
 export class ActorError extends Error {
@@ -46,7 +48,9 @@ export class ActorError extends Error {
 
 		// Set status code based on error type
 		if (opts?.public) {
-			this.statusCode = 400; // Bad request for public errors
+			this.statusCode = opts.statusCode ?? 400; // Bad request for public errors
+		} else if (opts?.statusCode) {
+			this.statusCode = opts.statusCode;
 		}
 	}
 
@@ -388,6 +392,32 @@ export class ActorStopping extends ActorError {
 			"stopping",
 			identifier ? `Actor stopping: ${identifier}` : "Actor stopping",
 			{ public: true },
+		);
+	}
+}
+
+export interface ActorRestartingOptions {
+	phase?: "stopping" | "sleeping" | "waking" | "runner_shutdown";
+	retryAfterMs?: number;
+}
+
+export class ActorRestarting extends ActorError {
+	constructor(opts?: ActorRestartingOptions) {
+		super(
+			"actor",
+			"restarting",
+			"Actor is restarting. Retry the request.",
+			{
+				public: true,
+				statusCode: 503,
+				metadata: {
+					retryable: true,
+					...(opts?.phase ? { phase: opts.phase } : {}),
+					...(opts?.retryAfterMs !== undefined
+						? { retryAfterMs: opts.retryAfterMs }
+						: {}),
+				},
+			},
 		);
 	}
 }

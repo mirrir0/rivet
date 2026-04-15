@@ -91,9 +91,6 @@ export function runActorSleepTests(driverTestConfig: DriverTestConfig) {
 			// Trigger sleep
 			await sleepActor.triggerSleep();
 
-			// HACK: Wait for sleep to finish in background
-			await waitFor(driverTestConfig, 250);
-
 			// Get sleep count after restore
 			{
 				const { startCount, sleepCount } = await sleepActor.getCounts();

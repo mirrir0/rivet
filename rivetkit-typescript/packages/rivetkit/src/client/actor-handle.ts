@@ -153,67 +153,112 @@ export class ActorHandleRaw {
 				`Invalid action call: expected an options object { name, args }, got ${typeof opts}. Use handle.actionName(...args) for the shorthand API.`,
 			);
 		}
-		const target = getGatewayTarget(this.#actorResolutionState);
-		const actorId = "directId" in target ? target.directId : undefined;
-
 		try {
-			logger().debug(
-				actorId
-					? { msg: "using direct actor gateway target", actorId }
-					: {
-						msg: "using query gateway target for action",
-						query: this.#actorResolutionState,
-					},
-			);
+			const { retryOnLifecycleBoundary } = await import("./lifecycle-errors");
+			return await retryOnLifecycleBoundary(
+				async () => {
+					const target = getGatewayTarget(this.#actorResolutionState);
+					const actorId =
+						"directId" in target ? target.directId : undefined;
 
-			logger().debug({
-				msg: "handling action",
-				name: opts.name,
-				encoding: this.#encoding,
-			});
-			return await sendHttpRequest<
-				protocol.HttpActionRequest,
-				protocol.HttpActionResponse,
-				HttpActionRequestJson,
-				HttpActionResponseJson,
-				unknown[],
-				Response
-			>({
-				url: `http://actor/action/${encodeURIComponent(opts.name)}`,
-				method: "POST",
-				headers: {
-					[HEADER_ENCODING]: this.#encoding,
-					...(this.#params !== undefined
-						? {
-							[HEADER_CONN_PARAMS]: JSON.stringify(
-								this.#params,
+					logger().debug(
+						actorId
+							? {
+									msg: "using direct actor gateway target",
+									actorId,
+								}
+							: {
+									msg: "using query gateway target for action",
+									query: this.#actorResolutionState,
+								},
+					);
+
+					logger().debug({
+						msg: "handling action",
+						name: opts.name,
+						encoding: this.#encoding,
+					});
+
+					try {
+						return await sendHttpRequest<
+							protocol.HttpActionRequest,
+							protocol.HttpActionResponse,
+							HttpActionRequestJson,
+							HttpActionResponseJson,
+							unknown[],
+							Response
+						>({
+							url: `http://actor/action/${encodeURIComponent(opts.name)}`,
+							method: "POST",
+							headers: {
+								[HEADER_ENCODING]: this.#encoding,
+								...(this.#params !== undefined
+									? {
+											[HEADER_CONN_PARAMS]:
+												JSON.stringify(
+													this.#params,
+												),
+										}
+									: {}),
+							},
+							body: opts.args,
+							encoding: this.#encoding,
+							customFetch: this.#driver.sendRequest.bind(
+								this.#driver,
+								target,
 							),
+							signal: opts?.signal,
+							requestVersion:
+								CLIENT_PROTOCOL_CURRENT_VERSION,
+							requestVersionedDataHandler:
+								HTTP_ACTION_REQUEST_VERSIONED,
+							responseVersion:
+								CLIENT_PROTOCOL_CURRENT_VERSION,
+							responseVersionedDataHandler:
+								HTTP_ACTION_RESPONSE_VERSIONED,
+							requestZodSchema: HttpActionRequestSchema,
+							responseZodSchema: HttpActionResponseSchema,
+							requestToJson: (
+								args,
+							): HttpActionRequestJson => ({
+								args,
+							}),
+							requestToBare: (
+								args,
+							): protocol.HttpActionRequest => ({
+								args: bufferToArrayBuffer(cbor.encode(args)),
+							}),
+							responseFromJson: (json): Response =>
+								json.output as Response,
+							responseFromBare: (bare): Response =>
+								cbor.decode(
+									new Uint8Array(bare.output),
+								) as Response,
+						});
+					} catch (err) {
+						if (
+							actorId &&
+							err instanceof ActorError &&
+							isSchedulingError(err.group, err.code)
+						) {
+							const schedulingError =
+								await checkForSchedulingError(
+									err.group,
+									err.code,
+									actorId,
+									this.#actorResolutionState,
+									this.#driver,
+								);
+							if (schedulingError) {
+								throw schedulingError;
+							}
 						}
-						: {}),
+
+						throw err;
+					}
 				},
-				body: opts.args,
-				encoding: this.#encoding,
-				customFetch: this.#driver.sendRequest.bind(
-					this.#driver,
-					target,
-				),
-				signal: opts?.signal,
-				requestVersion: CLIENT_PROTOCOL_CURRENT_VERSION,
-				requestVersionedDataHandler: HTTP_ACTION_REQUEST_VERSIONED,
-				responseVersion: CLIENT_PROTOCOL_CURRENT_VERSION,
-				responseVersionedDataHandler: HTTP_ACTION_RESPONSE_VERSIONED,
-				requestZodSchema: HttpActionRequestSchema,
-				responseZodSchema: HttpActionResponseSchema,
-				requestToJson: (args): HttpActionRequestJson => ({
-					args,
-				}),
-				requestToBare: (args): protocol.HttpActionRequest => ({
-					args: bufferToArrayBuffer(cbor.encode(args)),
-				}),
-				responseFromJson: (json): Response => json.output as Response,
-				responseFromBare: (bare): Response =>
-					cbor.decode(new Uint8Array(bare.output)) as Response,
-			});
+				{ signal: opts.signal },
+			);
 		} catch (err) {
 			const { group, code, message, metadata } = deconstructError(
 				err,
@@ -221,19 +266,6 @@ export class ActorHandleRaw {
 				{},
 				true,
 			);
-
-			if (actorId && isSchedulingError(group, code)) {
-				const schedulingError = await checkForSchedulingError(
-					group,
-					code,
-					actorId,
-					this.#actorResolutionState,
-					this.#driver,
-				);
-				if (schedulingError) {
-					throw schedulingError;
-				}
-			}
 
 			throw new ActorError(group, code, message, metadata);
 		}

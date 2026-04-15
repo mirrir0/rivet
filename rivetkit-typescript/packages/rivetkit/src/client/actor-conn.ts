@@ -1,6 +1,7 @@
 import * as cbor from "cbor-x";
 import invariant from "invariant";
 import pRetry from "p-retry";
+import { AbortError } from "p-retry";
 import type { CloseEvent } from "ws";
 import type { AnyActorDefinition } from "@/actor/definition";
 import { inputDataToBuffer } from "@/actor/protocol/old";
@@ -51,6 +52,7 @@ import {
 	messageLength,
 	parseWebSocketCloseReason,
 } from "./utils";
+import { isRetryableLifecycleReconnectSignal } from "./lifecycle-errors";
 
 /**
  * Connection status for an actor connection.
@@ -426,7 +428,11 @@ export class ActorConnRaw {
 			// Cancel retry if aborted
 			signal: this.#abortController.signal,
 		}).catch((err) => {
-			if ((err as Error).name === "AbortError") {
+			if (
+				err instanceof AbortError ||
+				(err as Error).name === "AbortError" ||
+				!this.#shouldRetryConnectionOpenError(err)
+			) {
 				logger().info({ msg: "connection retry aborted" });
 			} else {
 				logger().error({
@@ -453,9 +459,34 @@ export class ActorConnRaw {
 
 			// Wait for result
 			await this.#onOpenPromise.promise;
+		} catch (error) {
+			if (this.#shouldRetryConnectionOpenError(error)) {
+				throw error;
+			}
+
+			throw new AbortError(
+				error instanceof Error
+					? error
+					: new Error(stringifyError(error)),
+			);
 		} finally {
 			this.#onOpenPromise = undefined;
 		}
+	}
+
+	#shouldRetryConnectionOpenError(error: unknown): boolean {
+		if (error instanceof errors.ActorConnDisposed) {
+			return false;
+		}
+
+		if (
+			error instanceof errors.ActorError &&
+			this.#shouldReconnectForStaleActor(error.group, error.code)
+		) {
+			return true;
+		}
+
+		return isRetryableLifecycleReconnectSignal(error);
 	}
 
 	#clearQueuedMessages() {

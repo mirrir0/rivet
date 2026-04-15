@@ -1,8 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DriverTestConfig } from "../mod";
-import { setupDriverTest, waitFor } from "../utils";
-
-const SLEEP_WAIT_MS = 150;
+import { setupDriverTest } from "../utils";
 
 export function runActorStateZodCoercionTests(
 	driverTestConfig: DriverTestConfig,
@@ -19,7 +17,6 @@ export function runActorStateZodCoercionTests(
 
 			// Sleep and wake
 			await actor.triggerSleep();
-			await waitFor(driverTestConfig, SLEEP_WAIT_MS);
 
 			const state = await actor.getState();
 			expect(state.count).toBe(42);
@@ -49,7 +46,6 @@ export function runActorStateZodCoercionTests(
 
 			// Sleep
 			await actor.triggerSleep();
-			await waitFor(driverTestConfig, SLEEP_WAIT_MS);
 
 			// Wake and verify Zod parse preserved values
 			const state = await actor.getState();

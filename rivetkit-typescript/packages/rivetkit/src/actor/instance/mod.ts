@@ -923,7 +923,7 @@ export class ActorInstance<
 	async restartRunHandler(): Promise<void> {
 		this.assertReady();
 		if (this.#stopCalled)
-			throw new errors.InternalError("Actor is stopping");
+			throw new errors.ActorRestarting({ phase: "stopping" });
 		if (this.#runHandlerActive && this.#runPromise) {
 			await this.#runPromise;
 		}

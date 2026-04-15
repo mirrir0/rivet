@@ -1,8 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DriverTestConfig } from "../mod";
-import { setupDriverTest, waitFor } from "../utils";
-
-const SLEEP_WAIT_MS = 150;
+import { setupDriverTest } from "../utils";
 const REAL_TIMER_DB_TIMEOUT_MS = 180_000;
 
 export function runActorDbPragmaMigrationTests(
@@ -98,7 +96,6 @@ export function runActorDbPragmaMigrationTests(
 
 				// Sleep and wake
 				await actor.triggerSleep();
-				await waitFor(driverTestConfig, SLEEP_WAIT_MS);
 
 				// After wake, onMigrate runs again but should not fail
 				const version = await actor.getUserVersion();

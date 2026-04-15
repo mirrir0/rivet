@@ -216,7 +216,19 @@ export function createTestInlineClientDriver(
 			actorRequest: Request,
 			actorId: string,
 		): Promise<Response> {
-			return await this.sendRequest({ directId: actorId }, actorRequest);
+			const url = new URL(actorRequest.url);
+			const proxyPath = url.pathname.startsWith("/request/")
+				? `${url.pathname}${url.search}`
+				: `/request/${url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname}${url.search}`;
+			const proxyRequest = new Request(`http://actor${proxyPath}`, {
+				method: actorRequest.method,
+				headers: actorRequest.headers,
+				body: actorRequest.body,
+				signal: actorRequest.signal,
+				duplex: "half",
+			} as RequestInit);
+
+			return await this.sendRequest({ directId: actorId }, proxyRequest);
 		},
 		proxyWebSocket(
 			c: HonoContext,

@@ -155,10 +155,11 @@ export async function handleAction(
 			break;
 		} catch (error) {
 			const shouldRetry =
-				error instanceof errors.InternalError &&
-				error.message === "Actor is stopping" &&
+				error instanceof errors.ActorRestarting &&
 				attempt < maxAttempts - 1;
 			if (shouldRetry) {
+				// TODO(RVT-6193): Remove this router-local retry after the
+				// packaged client owns lifecycle-boundary retries.
 				await new Promise((resolve) => setTimeout(resolve, 25));
 				continue;
 			}

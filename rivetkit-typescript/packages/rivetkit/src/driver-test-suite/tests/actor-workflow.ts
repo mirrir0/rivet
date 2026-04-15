@@ -7,15 +7,6 @@ import {
 import type { DriverTestConfig } from "../mod";
 import { setupDriverTest, waitFor } from "../utils";
 
-function isActorStoppingConnectionError(error: unknown): boolean {
-	return (
-		error instanceof Error &&
-		error.message.includes(
-			"Actor stopping: Cannot accept new connections while actor is stopping",
-		)
-	);
-}
-
 export function runActorWorkflowTests(driverTestConfig: DriverTestConfig) {
 	describe("Actor Workflow Tests", () => {
 		test("replays steps and guards state access", async (c) => {
@@ -398,13 +389,7 @@ export function runActorWorkflowTests(driverTestConfig: DriverTestConfig) {
 						i++
 					) {
 						await waitFor(driverTestConfig, 100);
-						try {
-							state = await actor.getState();
-						} catch (error) {
-							if (!isActorStoppingConnectionError(error)) {
-								throw error;
-							}
-						}
+						state = await actor.getState();
 					}
 					expect(state.runCount).toBeGreaterThan(0);
 					expect(state.sleepCount).toBeGreaterThan(0);
@@ -484,7 +469,6 @@ export function runActorWorkflowTests(driverTestConfig: DriverTestConfig) {
 				expect(state.wakeCount).toBe(1);
 
 				await actor.triggerSleep();
-				await waitFor(driverTestConfig, 250);
 
 				let resumedState = await actor.getErrorState();
 				for (

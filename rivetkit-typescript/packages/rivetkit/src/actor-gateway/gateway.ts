@@ -102,9 +102,10 @@ async function handleHttpGatewayPathBased(
 	// Preserve all headers
 	const proxyHeaders = new Headers(c.req.raw.headers);
 
-	// Build the proxy request with the actor URL format
-	const proxyUrl = new URL(
-		`http://actor${resolvedActorPathInfo.remainingPath}`,
+	// Raw HTTP handlers are mounted under /request/* on the actor router, so
+	// gateway-routed HTTP requests must preserve that prefix when proxying.
+	const proxyUrl = buildActorRawHttpProxyUrl(
+		resolvedActorPathInfo.remainingPath,
 	);
 
 	const proxyRequest = new Request(proxyUrl, {
@@ -301,9 +302,10 @@ async function handleHttpGateway(
 	proxyHeaders.delete(HEADER_RIVET_TARGET);
 	proxyHeaders.delete(HEADER_RIVET_ACTOR);
 
-	// Build the proxy request with the actor URL format
+	// Raw HTTP handlers are mounted under /request/* on the actor router, so
+	// gateway-routed HTTP requests must preserve that prefix when proxying.
 	const url = new URL(c.req.url);
-	const proxyUrl = new URL(`http://actor${strippedPath}${url.search}`);
+	const proxyUrl = buildActorRawHttpProxyUrl(`${strippedPath}${url.search}`);
 
 	const proxyRequest = new Request(proxyUrl, {
 		method: c.req.raw.method,
@@ -314,6 +316,12 @@ async function handleHttpGateway(
 	} as RequestInit);
 
 	return await engineClient.proxyRequest(c, proxyRequest, actorId);
+}
+
+function buildActorRawHttpProxyUrl(pathWithQuery: string): URL {
+	const normalizedPath =
+		pathWithQuery.startsWith("/") ? pathWithQuery.slice(1) : pathWithQuery;
+	return new URL(`http://actor/request/${normalizedPath}`);
 }
 
 /**
