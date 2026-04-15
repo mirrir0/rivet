@@ -19,30 +19,19 @@ export function runRequestAccessTests(driverTestConfig: DriverTestConfig) {
 			// Get request info that was captured in onBeforeConnect
 			const requestInfo = await connection.getRequestInfo();
 
-			// Verify request was accessible in HTTP mode, but not in inline mode
-			if (driverTestConfig.clientType === "http") {
-				// Check onBeforeConnect
-				expect(requestInfo.onBeforeConnect.hasRequest).toBe(true);
-				expect(requestInfo.onBeforeConnect.requestUrl).toBeDefined();
-				expect(requestInfo.onBeforeConnect.requestMethod).toBeDefined();
-				expect(
-					requestInfo.onBeforeConnect.requestHeaders,
-				).toBeDefined();
+			expect(requestInfo.onBeforeConnect.hasRequest).toBe(true);
+			expect(requestInfo.onBeforeConnect.requestUrl).toBeDefined();
+			expect(requestInfo.onBeforeConnect.requestMethod).toBeDefined();
+			expect(
+				requestInfo.onBeforeConnect.requestHeaders,
+			).toBeDefined();
 
-				// Check createConnState
-				expect(requestInfo.createConnState.hasRequest).toBe(true);
-				expect(requestInfo.createConnState.requestUrl).toBeDefined();
-				expect(requestInfo.createConnState.requestMethod).toBeDefined();
-				expect(
-					requestInfo.createConnState.requestHeaders,
-				).toBeDefined();
-			} else {
-				// Inline client may or may not have request object depending on the driver
-				//
-				// e.g.
-				// - File system does not have a request for inline requests
-				// - Rivet Engine proxies the request so it has access to the request object
-			}
+			expect(requestInfo.createConnState.hasRequest).toBe(true);
+			expect(requestInfo.createConnState.requestUrl).toBeDefined();
+			expect(requestInfo.createConnState.requestMethod).toBeDefined();
+			expect(
+				requestInfo.createConnState.requestHeaders,
+			).toBeDefined();
 
 			// Clean up
 			await connection.dispose();
@@ -97,28 +86,21 @@ export function runRequestAccessTests(driverTestConfig: DriverTestConfig) {
 			// Get request info
 			const requestInfo = await connection.getRequestInfo();
 
-			if (driverTestConfig.clientType === "http") {
-				// Verify request details were captured in both hooks
-				expect(requestInfo.onBeforeConnect.hasRequest).toBe(true);
-				expect(requestInfo.onBeforeConnect.requestMethod).toBeTruthy();
-				expect(requestInfo.onBeforeConnect.requestUrl).toBeTruthy();
-				expect(requestInfo.onBeforeConnect.requestHeaders).toBeTruthy();
-				expect(typeof requestInfo.onBeforeConnect.requestHeaders).toBe(
-					"object",
-				);
+			expect(requestInfo.onBeforeConnect.hasRequest).toBe(true);
+			expect(requestInfo.onBeforeConnect.requestMethod).toBeTruthy();
+			expect(requestInfo.onBeforeConnect.requestUrl).toBeTruthy();
+			expect(requestInfo.onBeforeConnect.requestHeaders).toBeTruthy();
+			expect(typeof requestInfo.onBeforeConnect.requestHeaders).toBe(
+				"object",
+			);
 
-				expect(requestInfo.createConnState.hasRequest).toBe(true);
-				expect(requestInfo.createConnState.requestMethod).toBeTruthy();
-				expect(requestInfo.createConnState.requestUrl).toBeTruthy();
-				expect(requestInfo.createConnState.requestHeaders).toBeTruthy();
-				expect(typeof requestInfo.createConnState.requestHeaders).toBe(
-					"object",
-				);
-			} else {
-				// Inline client may or may not have request object depending on the driver
-				//
-				// See "should have access to request object in onBeforeConnect and createConnState"
-			}
+			expect(requestInfo.createConnState.hasRequest).toBe(true);
+			expect(requestInfo.createConnState.requestMethod).toBeTruthy();
+			expect(requestInfo.createConnState.requestUrl).toBeTruthy();
+			expect(requestInfo.createConnState.requestHeaders).toBeTruthy();
+			expect(typeof requestInfo.createConnState.requestHeaders).toBe(
+				"object",
+			);
 
 			// Clean up
 			await connection.dispose();
@@ -141,14 +123,10 @@ export function runRequestAccessTests(driverTestConfig: DriverTestConfig) {
 
 			const requestInfo = await viewHandle.getRequestInfo();
 
-			if (driverTestConfig.clientType === "http") {
-				expect(requestInfo.onBeforeConnect.hasRequest).toBe(true);
-				expect(requestInfo.onBeforeConnect.requestMethod).toBeTruthy();
-				expect(requestInfo.onBeforeConnect.requestUrl).toBeTruthy();
-				expect(requestInfo.onBeforeConnect.requestHeaders).toBeTruthy();
-			} else {
-				// Inline client may or may not have request object depending on the driver.
-			}
+			expect(requestInfo.onBeforeConnect.hasRequest).toBe(true);
+			expect(requestInfo.onBeforeConnect.requestMethod).toBeTruthy();
+			expect(requestInfo.onBeforeConnect.requestUrl).toBeTruthy();
+			expect(requestInfo.onBeforeConnect.requestHeaders).toBeTruthy();
 		});
 
 		// TODO: re-expose this once we can have actor queries on the gateway

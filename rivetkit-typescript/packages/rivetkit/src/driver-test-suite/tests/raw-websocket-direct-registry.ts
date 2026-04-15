@@ -63,10 +63,7 @@ export function runRawWebSocketDirectRegistryTests(
 	driverTestConfig: DriverTestConfig,
 ) {
 	describe("raw websocket - gateway query urls", () => {
-		const httpOnlyTest =
-			driverTestConfig.clientType === "http" ? test : test.skip;
-
-		httpOnlyTest("establishes a gateway websocket connection", async (c) => {
+		test("establishes a gateway websocket connection", async (c) => {
 			const { client } = await setupDriverTest(c, driverTestConfig);
 			const WebSocket = await importWebSocket();
 			const handle = client.rawWebSocketActor.getOrCreate([
@@ -87,7 +84,7 @@ export function runRawWebSocketDirectRegistryTests(
 			ws.close();
 		});
 
-		httpOnlyTest("echoes messages over gateway websocket urls", async (c) => {
+		test("echoes messages over gateway websocket urls", async (c) => {
 			const { client } = await setupDriverTest(c, driverTestConfig);
 			const WebSocket = await importWebSocket();
 			const handle = client.rawWebSocketActor.getOrCreate([
@@ -109,7 +106,7 @@ export function runRawWebSocketDirectRegistryTests(
 			ws.close();
 		});
 
-		httpOnlyTest(
+		test(
 			"accepts connection params over gateway websocket urls",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);
@@ -142,7 +139,7 @@ export function runRawWebSocketDirectRegistryTests(
 			},
 		);
 
-		httpOnlyTest(
+		test(
 			"allows custom user protocols alongside rivet protocols",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);
@@ -171,7 +168,7 @@ export function runRawWebSocketDirectRegistryTests(
 			},
 		);
 
-		httpOnlyTest(
+		test(
 			"supports custom websocket subpaths via gateway query urls",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);

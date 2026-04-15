@@ -25,7 +25,6 @@ import { runActorStateTests } from "./tests/actor-state";
 import { runActorConnStatusTests } from "./tests/actor-conn-status";
 import { runActorErrorHandlingTests } from "./tests/actor-error-handling";
 import { runActorHandleTests } from "./tests/actor-handle";
-import { runActorInlineClientTests } from "./tests/actor-inline-client";
 import { runActorInspectorTests } from "./tests/actor-inspector";
 import { runActorKvTests } from "./tests/actor-kv";
 import { runActorMetadataTests } from "./tests/actor-metadata";
@@ -56,7 +55,6 @@ export interface SkipTests {
 	schedule?: boolean;
 	sleep?: boolean;
 	hibernation?: boolean;
-	inline?: boolean;
 	sandbox?: boolean;
 	agentOs?: boolean;
 }
@@ -85,24 +83,12 @@ export interface DriverTestConfig {
 	/** Restrict which encodings to test. Defaults to all (bare, cbor, json). */
 	encodings?: Encoding[];
 
-	/** Restrict which client types to test. Defaults to http + inline (unless skip.inline is set). */
-	clientTypes?: ClientType[];
-
 	encoding?: Encoding;
 
 	isDynamic?: boolean;
 
-	clientType: ClientType;
-
 	cleanup?: () => Promise<void>;
 }
-
-/**
- * The type of client to run the test with.
- *
- * The logic for HTTP vs inline is very different, so this helps validate all behavior matches.
- **/
-type ClientType = "http" | "inline";
 
 export interface DriverDeployOutput {
 	endpoint: string;
@@ -117,107 +103,102 @@ export interface DriverDeployOutput {
 
 /** Runs all Vitest tests against the provided drivers. */
 export function runDriverTests(
-	driverTestConfigPartial: Omit<DriverTestConfig, "clientType" | "encoding">,
+	driverTestConfigPartial: Omit<DriverTestConfig, "encoding">,
 ) {
 	describe("Driver Tests", () => {
-		const clientTypes: ClientType[] = driverTestConfigPartial.clientTypes
-			?? (driverTestConfigPartial.skip?.inline ? ["http"] : ["http", "inline"]);
-		for (const clientType of clientTypes) {
-			describe(`client type (${clientType})`, () => {
-				const encodings: Encoding[] = driverTestConfigPartial.encodings ?? ["bare", "cbor", "json"];
+		const encodings: Encoding[] = driverTestConfigPartial.encodings ?? [
+			"bare",
+			"cbor",
+			"json",
+		];
 
-				for (const encoding of encodings) {
-					describe(`encoding (${encoding})`, () => {
-						const driverTestConfig: DriverTestConfig = {
-							...driverTestConfigPartial,
-							clientType,
-							encoding,
-						};
+		for (const encoding of encodings) {
+			describe(`encoding (${encoding})`, () => {
+				const driverTestConfig: DriverTestConfig = {
+					...driverTestConfigPartial,
+					encoding,
+				};
 
-						runActorStateTests(driverTestConfig);
-						runActorScheduleTests(driverTestConfig);
-						runActorSleepTests(driverTestConfig);
-						runActorSleepDbTests(driverTestConfig);
-						runActorLifecycleTests(driverTestConfig);
-						runManagerDriverTests(driverTestConfig);
+				runActorStateTests(driverTestConfig);
+				runActorScheduleTests(driverTestConfig);
+				runActorSleepTests(driverTestConfig);
+				runActorSleepDbTests(driverTestConfig);
+				runActorLifecycleTests(driverTestConfig);
+				runManagerDriverTests(driverTestConfig);
 
-						runActorConnTests(driverTestConfig);
+				runActorConnTests(driverTestConfig);
 
-						runActorConnStateTests(driverTestConfig);
+				runActorConnStateTests(driverTestConfig);
 
-						runActorConnHibernationTests(driverTestConfig);
+				runActorConnHibernationTests(driverTestConfig);
 
-						runActorConnStatusTests(driverTestConfig);
+				runActorConnStatusTests(driverTestConfig);
 
-						runConnErrorSerializationTests(driverTestConfig);
+				runConnErrorSerializationTests(driverTestConfig);
 
-						runActorDbTests(driverTestConfig);
+				runActorDbTests(driverTestConfig);
 
-						runActorDestroyTests(driverTestConfig);
+				runActorDestroyTests(driverTestConfig);
 
-						runRequestAccessTests(driverTestConfig);
+				runRequestAccessTests(driverTestConfig);
 
-						runActorHandleTests(driverTestConfig);
+				runActorHandleTests(driverTestConfig);
 
-						runActionFeaturesTests(driverTestConfig);
+				runActionFeaturesTests(driverTestConfig);
 
-						runAccessControlTests(driverTestConfig);
+				runAccessControlTests(driverTestConfig);
 
-						runActorVarsTests(driverTestConfig);
+				runActorVarsTests(driverTestConfig);
 
-						runActorMetadataTests(driverTestConfig);
+				runActorMetadataTests(driverTestConfig);
 
-						runActorOnStateChangeTests(driverTestConfig);
+				runActorOnStateChangeTests(driverTestConfig);
 
-						runActorErrorHandlingTests(driverTestConfig);
+				runActorErrorHandlingTests(driverTestConfig);
 
-						runActorQueueTests(driverTestConfig);
+				runActorQueueTests(driverTestConfig);
 
-						runActorRunTests(driverTestConfig);
+				runActorRunTests(driverTestConfig);
 
-						runActorSandboxTests(driverTestConfig);
+				runActorSandboxTests(driverTestConfig);
 
-						if (
-							driverTestConfig.isDynamic &&
-							!driverTestConfig.skip?.sleep
-						) {
-							runDynamicReloadTests(driverTestConfig);
-						}
-
-						runActorInlineClientTests(driverTestConfig);
-
-						runActorKvTests(driverTestConfig);
-
-						runActorWorkflowTests(driverTestConfig);
-
-						runActorStatelessTests(driverTestConfig);
-
-						runRawHttpTests(driverTestConfig);
-
-						runRawHttpRequestPropertiesTests(driverTestConfig);
-
-						runRawWebSocketTests(driverTestConfig);
-						runHibernatableWebSocketProtocolTests(driverTestConfig);
-
-						runRawHttpDirectRegistryTests(driverTestConfig);
-
-						runRawWebSocketDirectRegistryTests(driverTestConfig);
-
-						runActorInspectorTests(driverTestConfig);
-						runGatewayQueryUrlTests(driverTestConfig);
-						runGatewayRoutingTests(driverTestConfig);
-
-						runLifecycleHooksTests(driverTestConfig);
-
-						runActorDbRawTests(driverTestConfig);
-
-						runActorDbPragmaMigrationTests(driverTestConfig);
-
-						runActorStateZodCoercionTests(driverTestConfig);
-
-						runActorAgentOsTests(driverTestConfig);
-					});
+				if (
+					driverTestConfig.isDynamic &&
+					!driverTestConfig.skip?.sleep
+				) {
+					runDynamicReloadTests(driverTestConfig);
 				}
+
+				runActorKvTests(driverTestConfig);
+
+				runActorWorkflowTests(driverTestConfig);
+
+				runActorStatelessTests(driverTestConfig);
+
+				runRawHttpTests(driverTestConfig);
+
+				runRawHttpRequestPropertiesTests(driverTestConfig);
+
+				runRawWebSocketTests(driverTestConfig);
+				runHibernatableWebSocketProtocolTests(driverTestConfig);
+
+				runRawHttpDirectRegistryTests(driverTestConfig);
+
+				runRawWebSocketDirectRegistryTests(driverTestConfig);
+
+				runActorInspectorTests(driverTestConfig);
+				runGatewayQueryUrlTests(driverTestConfig);
+				runGatewayRoutingTests(driverTestConfig);
+
+				runLifecycleHooksTests(driverTestConfig);
+
+				runActorDbRawTests(driverTestConfig);
+
+				runActorDbPragmaMigrationTests(driverTestConfig);
+
+				runActorStateZodCoercionTests(driverTestConfig);
+
+				runActorAgentOsTests(driverTestConfig);
 			});
 		}
 
@@ -225,7 +206,6 @@ export function runDriverTests(
 		// native database behavior. Run once, not per-encoding.
 		runActorDbStressTests({
 			...driverTestConfigPartial,
-			clientType: "http",
 			encoding: "bare",
 		});
 	});

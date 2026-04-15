@@ -4,11 +4,8 @@ import { setupDriverTest } from "../utils";
 
 export function runGatewayRoutingTests(driverTestConfig: DriverTestConfig) {
 	describe("Gateway Routing", () => {
-		const httpOnlyTest =
-			driverTestConfig.clientType === "http" ? test : test.skip;
-
 		describe("Header-Based Routing", () => {
-			httpOnlyTest(
+			test(
 				"routes HTTP request via x-rivet-target and x-rivet-actor headers",
 				async (c) => {
 					const { client, endpoint } = await setupDriverTest(
@@ -40,7 +37,7 @@ export function runGatewayRoutingTests(driverTestConfig: DriverTestConfig) {
 				},
 			);
 
-			httpOnlyTest(
+			test(
 				"returns error when x-rivet-actor header is missing",
 				async (c) => {
 					const { endpoint } = await setupDriverTest(
@@ -63,7 +60,7 @@ export function runGatewayRoutingTests(driverTestConfig: DriverTestConfig) {
 		});
 
 		describe("Query-Based Routing (rvt-* params)", () => {
-			httpOnlyTest(
+			test(
 				"routes via rvt-method=getOrCreate with rvt-key",
 				async (c) => {
 					const { client, endpoint } = await setupDriverTest(
@@ -100,7 +97,7 @@ export function runGatewayRoutingTests(driverTestConfig: DriverTestConfig) {
 				},
 			);
 
-			httpOnlyTest(
+			test(
 				"routes via rvt-method=get with rvt-key",
 				async (c) => {
 					const { client, endpoint } = await setupDriverTest(
@@ -134,7 +131,7 @@ export function runGatewayRoutingTests(driverTestConfig: DriverTestConfig) {
 				},
 			);
 
-			httpOnlyTest(
+			test(
 				"rejects unknown rvt-* params",
 				async (c) => {
 					const { client, endpoint } = await setupDriverTest(
@@ -167,7 +164,7 @@ export function runGatewayRoutingTests(driverTestConfig: DriverTestConfig) {
 				},
 			);
 
-			httpOnlyTest(
+			test(
 				"rejects duplicate scalar rvt-* params",
 				async (c) => {
 					const { endpoint } = await setupDriverTest(
@@ -183,7 +180,7 @@ export function runGatewayRoutingTests(driverTestConfig: DriverTestConfig) {
 				},
 			);
 
-			httpOnlyTest(
+			test(
 				"strips rvt-* params before forwarding to actor",
 				async (c) => {
 					const { client, endpoint } = await setupDriverTest(
@@ -231,7 +228,7 @@ export function runGatewayRoutingTests(driverTestConfig: DriverTestConfig) {
 				},
 			);
 
-			httpOnlyTest(
+			test(
 				"supports multi-component keys via comma-separated rvt-key",
 				async (c) => {
 					const { client, endpoint } = await setupDriverTest(

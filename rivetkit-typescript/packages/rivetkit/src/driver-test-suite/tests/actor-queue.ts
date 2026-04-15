@@ -218,10 +218,8 @@ export function runActorQueueTests(driverTestConfig: DriverTestConfig) {
 				expect((error as Error).message).toContain(
 					"Queue is full. Limit is",
 				);
-				if (driverTestConfig.clientType !== "http") {
-					expect((error as ActorError).group).toBe("queue");
-					expect((error as ActorError).code).toBe("full");
-				}
+				expect((error as ActorError).group).toBe("queue");
+				expect((error as ActorError).code).toBe("full");
 			}
 		});
 

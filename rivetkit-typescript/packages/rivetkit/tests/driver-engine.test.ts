@@ -87,7 +87,6 @@ for (const registryVariant of getDriverRegistryVariants(__dirname)) {
 			},
 			// TODO: Re-enable cbor and json once metadata init delay is eliminated
 			encodings: ["bare"],
-			clientTypes: ["http"],
 			async start() {
 				return await createTestRuntime(
 					registryVariant.registryPath,

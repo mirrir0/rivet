@@ -10,10 +10,7 @@ function buildGatewayInspectorUrl(gatewayUrl: string, path: string): URL {
 
 export function runGatewayQueryUrlTests(driverTestConfig: DriverTestConfig) {
 	describe("Gateway Query URLs", () => {
-		const httpOnlyTest =
-			driverTestConfig.clientType === "http" ? test : test.skip;
-
-		httpOnlyTest(
+		test(
 			"getOrCreate gateway URLs use rvt-* query params and resolve through the gateway",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);
@@ -30,7 +27,7 @@ export function runGatewayQueryUrlTests(driverTestConfig: DriverTestConfig) {
 				const response = await fetch(
 					buildGatewayInspectorUrl(gatewayUrl, "/inspector/state"),
 					{
-					headers: { Authorization: "Bearer token" },
+						headers: { Authorization: "Bearer token" },
 					},
 				);
 
@@ -42,7 +39,7 @@ export function runGatewayQueryUrlTests(driverTestConfig: DriverTestConfig) {
 			},
 		);
 
-		httpOnlyTest(
+		test(
 			"get gateway URLs use rvt-* query params and resolve through the gateway",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);
@@ -61,7 +58,7 @@ export function runGatewayQueryUrlTests(driverTestConfig: DriverTestConfig) {
 				const response = await fetch(
 					buildGatewayInspectorUrl(gatewayUrl, "/inspector/state"),
 					{
-					headers: { Authorization: "Bearer token" },
+						headers: { Authorization: "Bearer token" },
 					},
 				);
 

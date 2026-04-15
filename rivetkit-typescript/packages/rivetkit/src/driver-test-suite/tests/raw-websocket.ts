@@ -607,10 +607,6 @@ export function runRawWebSocketTests(driverTestConfig: DriverTestConfig) {
 		});
 
 		test("should preserve indexed websocket message ordering", async (c) => {
-			if (driverTestConfig.clientType !== "http") {
-				return;
-			}
-
 			const { client } = await setupDriverTest(c, driverTestConfig);
 			const actor = client.rawWebSocketActor.getOrCreate([
 				"indexed-ordering",
@@ -618,11 +614,9 @@ export function runRawWebSocketTests(driverTestConfig: DriverTestConfig) {
 			const ws = await actor.webSocket();
 
 			try {
-				const welcome = await waitForJsonMessage(ws, 2000);
-				if (!welcome || welcome.type !== "welcome") {
-					// Some dynamic inline transports do not currently surface this path reliably.
-					return;
-				}
+				expect(await waitForJsonMessage(ws, 2000)).toMatchObject({
+					type: "welcome",
+				});
 
 				const orderedResponsesPromise = new Promise<number[]>(
 					(resolve, reject) => {
@@ -668,9 +662,7 @@ export function runRawWebSocketTests(driverTestConfig: DriverTestConfig) {
 						setTimeout(() => resolve(undefined), 1500),
 					),
 				]);
-				if (!observedOrder) {
-					return;
-				}
+				expect(observedOrder).toBeDefined();
 				expect(observedOrder).toHaveLength(3);
 				const actorObservedOrderPromise = waitForMatchingJsonMessages(
 					ws,
@@ -702,10 +694,6 @@ export function runRawWebSocketTests(driverTestConfig: DriverTestConfig) {
 			!driverTestConfig.features?.hibernatableWebSocketProtocol,
 		)("hibernatable websocket ack", () => {
 			test("acks indexed raw websocket messages without extra actor writes", async (c) => {
-				if (driverTestConfig.clientType !== "http") {
-					return;
-				}
-
 				const { client } = await setupDriverTest(c, driverTestConfig);
 				const actor = client.rawWebSocketActor.getOrCreate([
 					"hibernatable-ack",
@@ -749,10 +737,6 @@ export function runRawWebSocketTests(driverTestConfig: DriverTestConfig) {
 			});
 
 			test("acks buffered indexed raw websocket messages immediately at the threshold", async (c) => {
-				if (driverTestConfig.clientType !== "http") {
-					return;
-				}
-
 				const { client } = await setupDriverTest(c, driverTestConfig);
 				const actor = client.rawWebSocketActor.getOrCreate([
 					"hibernatable-threshold",

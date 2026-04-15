@@ -16,10 +16,7 @@ export function runRawHttpDirectRegistryTests(
 	driverTestConfig: DriverTestConfig,
 ) {
 	describe("raw http - gateway query urls", () => {
-		const httpOnlyTest =
-			driverTestConfig.clientType === "http" ? test : test.skip;
-
-		httpOnlyTest("handles GET requests via gateway query urls", async (c) => {
+		test("handles GET requests via gateway query urls", async (c) => {
 			const { client } = await setupDriverTest(c, driverTestConfig);
 			const handle = client.rawHttpActor.getOrCreate(["gateway-get"]);
 
@@ -34,7 +31,7 @@ export function runRawHttpDirectRegistryTests(
 			});
 		});
 
-		httpOnlyTest("handles POST requests via gateway query urls", async (c) => {
+		test("handles POST requests via gateway query urls", async (c) => {
 			const { client } = await setupDriverTest(c, driverTestConfig);
 			const handle = client.rawHttpActor.getOrCreate(["gateway-post"]);
 			const payload = { test: "gateway", number: 456 };
@@ -55,7 +52,7 @@ export function runRawHttpDirectRegistryTests(
 			await expect(response.json()).resolves.toEqual(payload);
 		});
 
-		httpOnlyTest(
+		test(
 			"passes custom headers through via gateway query urls",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);
@@ -85,7 +82,7 @@ export function runRawHttpDirectRegistryTests(
 			},
 		);
 
-		httpOnlyTest(
+		test(
 			"returns 404 for actors without onRequest handler via gateway query urls",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);
@@ -105,7 +102,7 @@ export function runRawHttpDirectRegistryTests(
 			},
 		);
 
-		httpOnlyTest(
+		test(
 			"handles different HTTP methods via gateway query urls",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);
@@ -149,7 +146,7 @@ export function runRawHttpDirectRegistryTests(
 			},
 		);
 
-		httpOnlyTest(
+		test(
 			"handles binary data via gateway query urls",
 			async (c) => {
 				const { client } = await setupDriverTest(c, driverTestConfig);

@@ -40,7 +40,6 @@ import {
 	hibernationActor,
 	hibernationSleepWindowActor,
 } from "./hibernation";
-import { inlineClientActor } from "./inline-client";
 import {
 	beforeConnectTimeoutActor,
 	beforeConnectRejectActor,
@@ -213,8 +212,6 @@ export const registry = setup({
 		// From error-handling.ts
 		errorHandlingActor,
 		customTimeoutActor,
-		// From inline-client.ts
-		inlineClientActor,
 		// From kv.ts
 		kvActor,
 		// From queue.ts
